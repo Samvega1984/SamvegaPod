@@ -61,6 +61,7 @@ import de.danoeh.antennapod.playback.service.internal.ClockSleepTimer;
 import de.danoeh.antennapod.playback.service.internal.EpisodeSleepTimer;
 import de.danoeh.antennapod.storage.database.DBReader;
 import de.danoeh.antennapod.storage.database.DBWriter;
+import de.danoeh.antennapod.storage.database.LongList;
 import de.danoeh.antennapod.storage.preferences.PlaybackPreferences;
 import de.danoeh.antennapod.storage.preferences.SleepTimerPreferences;
 import de.danoeh.antennapod.storage.preferences.SleepTimerType;
@@ -893,10 +894,13 @@ public class Media3PlaybackService extends MediaLibraryService {
         if (sleepTimer != null && sleepTimer.isActive()) {
             sleepTimer.episodeFinishedPlayback();
             if (!sleepTimer.shouldContinueToNextEpisode()) {
+                sleepTimer = null;
                 int startPosition = playbackStartPosition;
                 Completable.fromAction(() -> updateDatabaseAfterPlayback(media, startPosition, true, false, false))
                         .subscribeOn(Schedulers.io())
                         .subscribe(() -> { }, error -> Log.e(TAG, Log.getStackTraceString(error)));
+                PlaybackServiceInterface.isPlaying = false;
+                player.setPlayWhenReady(false);
                 player.stop();
                 player.clearMediaItems();
                 PlaybackPreferences.writeNoMediaPlaying();
@@ -930,7 +934,7 @@ public class Media3PlaybackService extends MediaLibraryService {
         }
         int startPosition = playbackStartPosition;
         queueLoaderDisposable = Maybe.fromCallable(() -> {
-            FeedItem nextItem = DBReader.getNextInQueue(item);
+            FeedItem nextItem = findNextInQueue(item, UserPreferences.isFollowQueue(), wasSkipped);
             boolean hasNext = nextItem != null && nextItem.getMedia() != null;
             updateDatabaseAfterPlayback(media, startPosition, ended, wasSkipped, hasNext);
             if (hasNext) {
@@ -957,6 +961,8 @@ public class Media3PlaybackService extends MediaLibraryService {
                         error -> Log.e(TAG, "Failed to load next queue item", error),
                         () -> {
                             currentPlayable = null;
+                            PlaybackServiceInterface.isPlaying = false;
+                            player.setPlayWhenReady(false);
                             player.stop();
                             player.clearMediaItems();
                             PlaybackPreferences.writeNoMediaPlaying();
@@ -969,6 +975,27 @@ public class Media3PlaybackService extends MediaLibraryService {
                         });
     }
 
+    @Nullable
+    static FeedItem findNextInQueue(FeedItem currentItem, boolean followQueue, boolean wasSkipped) {
+        FeedItem nextItem = DBReader.getNextInQueue(currentItem);
+        if (nextItem != null) {
+            return nextItem;
+        }
+        if (!followQueue && !wasSkipped) {
+            return null;
+        }
+        LongList queueIds = DBReader.getQueueIDList();
+        if (queueIds.contains(currentItem.getId()) || queueIds.size() == 0) {
+            return null;
+        }
+        for (FeedItem candidate : DBReader.getQueue()) {
+            if (candidate.getMedia() != null) {
+                return candidate;
+            }
+        }
+        return null;
+    }
+
     @UnstableApi
     @Subscribe(threadMode = ThreadMode.MAIN)
     public void onSleepTimerUpdated(SleepTimerUpdatedEvent event) {
@@ -978,9 +1005,15 @@ public class Media3PlaybackService extends MediaLibraryService {
                 applyVolumeAdaption(1.0f);
                 player.pause();
             }
+            if (sleepTimer != null && sleepTimer.isActive()) {
+                sleepTimer.stop();
+            }
             sleepTimer = null;
             sessionCallback.refreshNotification(mediaSession);
         } else if (event.isCancelled()) {
+            if (sleepTimer != null && !sleepTimer.isActive()) {
+                sleepTimer = null;
+            }
             applyVolumeAdaption(1.0f);
             sessionCallback.refreshNotification(mediaSession);
         } else if (!event.wasJustEnabled()) {

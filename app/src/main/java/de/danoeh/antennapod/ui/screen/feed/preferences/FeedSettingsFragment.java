@@ -46,10 +46,12 @@ public class FeedSettingsFragment extends Fragment {
         MaterialToolbar toolbar = root.findViewById(R.id.toolbar);
         toolbar.setNavigationOnClickListener(v -> getParentFragmentManager().popBackStack());
 
-        getParentFragmentManager().beginTransaction()
-                .replace(R.id.settings_fragment_container,
-                        FeedSettingsPreferenceFragment.newInstance(feedId), "settings_fragment")
-                .commitAllowingStateLoss();
+        if (getChildFragmentManager().findFragmentByTag("settings_fragment") == null) {
+            getChildFragmentManager().beginTransaction()
+                    .replace(R.id.settings_fragment_container,
+                            FeedSettingsPreferenceFragment.newInstance(feedId), "settings_fragment")
+                    .commitAllowingStateLoss();
+        }
 
         disposable = Maybe.create((MaybeOnSubscribe<Feed>) emitter -> {
             Feed feed = DBReader.getFeed(feedId, false, 0, 0);
