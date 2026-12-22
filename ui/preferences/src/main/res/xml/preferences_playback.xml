@@ -40,6 +40,20 @@
                 android:key="prefPlaybackSpeedLauncher"
                 android:summary="@string/pref_playback_speed_sum"
                 android:title="@string/playback_speed"/>
+        <SwitchPreferenceCompat
+                android:defaultValue="false"
+                android:key="prefVoiceBoost"
+                android:summary="@string/pref_voice_boost_sum"
+                android:title="@string/pref_voice_boost_title"/>
+        <SwitchPreferenceCompat
+                android:defaultValue="true"
+                android:key="prefLongPressSkipChapter"
+                android:summary="@string/pref_long_press_skip_chapter_sum"
+                android:title="@string/pref_long_press_skip_chapter_title"/>
+        <EditTextPreference
+                android:key="prefChapterSkipKeywords"
+                android:summary="@string/pref_chapter_skip_keywords_sum"
+                android:title="@string/pref_chapter_skip_keywords_title"/>
     </PreferenceCategory>
 
     <PreferenceCategory android:title="@string/reassign_hardware_buttons">

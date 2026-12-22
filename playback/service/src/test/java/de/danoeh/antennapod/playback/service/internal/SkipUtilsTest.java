@@ -2,6 +2,7 @@ package de.danoeh.antennapod.playback.service.internal;
 
 import android.content.Context;
 import androidx.media3.common.C;
+import de.danoeh.antennapod.model.feed.Chapter;
 import de.danoeh.antennapod.model.feed.Feed;
 import de.danoeh.antennapod.model.feed.FeedItem;
 import de.danoeh.antennapod.model.feed.FeedMedia;
@@ -13,7 +14,13 @@ import org.junit.runner.RunWith;
 import org.robolectric.RobolectricTestRunner;
 import org.robolectric.RuntimeEnvironment;
 
+import java.util.Arrays;
+import java.util.List;
+
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 @RunWith(RobolectricTestRunner.class)
@@ -82,5 +89,38 @@ public class SkipUtilsTest {
 
         FeedMedia longerThanDuration = createMediaWithSkipEnding(60);
         assertFalse(SkipUtils.skipEndingIfNecessary(context, longerThanDuration, 45_000, 55_000, 60_000, 1.0f));
+    }
+
+    @Test
+    public void parsesSkipKeywordsWithMixedSeparators() {
+        List<String> parsed = SkipUtils.parseSkipKeywords(" Sponsor , AD; Promo\n\nOutro  ");
+        assertEquals(Arrays.asList("sponsor", "ad", "promo", "outro"), parsed);
+        assertTrue(SkipUtils.parseSkipKeywords("  , ; ").isEmpty());
+    }
+
+    @Test
+    public void findsChapterSkipTargetAcrossConsecutiveAndTrailingMatches() {
+        List<Chapter> chapters = Arrays.asList(
+                new Chapter(0, "Intro", null, null),
+                new Chapter(10_000, "Sponsor Read", null, null),
+                new Chapter(30_000, "Ad Break", null, null),
+                new Chapter(50_000, "Main Topic", null, null),
+                new Chapter(100_000, "Outro", null, null));
+
+        assertNull(SkipUtils.findChapterSkipTarget(chapters, 5_000, 120_000, "sponsor, ad, outro"));
+        assertNull(SkipUtils.findChapterSkipTarget(chapters, 15_000, 120_000, "   "));
+
+        SkipUtils.ChapterSkipTarget adSkip = SkipUtils.findChapterSkipTarget(
+                chapters, 15_000, 120_000, "sponsor, ad");
+        assertNotNull(adSkip);
+        assertEquals(10_000, adSkip.matchedChapterStart);
+        assertEquals(50_000, adSkip.targetPositionMs);
+        assertEquals("Sponsor Read", adSkip.matchedChapterTitle);
+
+        SkipUtils.ChapterSkipTarget outroSkip = SkipUtils.findChapterSkipTarget(
+                chapters, 102_000, 120_000, "outro");
+        assertNotNull(outroSkip);
+        assertEquals(100_000, outroSkip.matchedChapterStart);
+        assertEquals(120_000, outroSkip.targetPositionMs);
     }
 }

@@ -24,6 +24,7 @@
     <item name="home_section_surprise" type="id"/>
     <item name="home_section_subscriptions" type="id"/>
     <item name="home_section_downloads" type="id"/>
+    <item name="home_section_favorites" type="id"/>
 
     <!-- Bottom navigation -->
     <item name="bottom_navigation_home" type="id"/>

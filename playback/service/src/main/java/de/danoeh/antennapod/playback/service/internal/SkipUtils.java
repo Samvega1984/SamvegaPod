@@ -2,11 +2,18 @@ package de.danoeh.antennapod.playback.service.internal;
 
 import android.content.Context;
 import android.util.Log;
+import androidx.annotation.Nullable;
 import de.danoeh.antennapod.event.MessageEvent;
+import de.danoeh.antennapod.model.feed.Chapter;
 import de.danoeh.antennapod.model.feed.FeedMedia;
 import de.danoeh.antennapod.model.feed.FeedPreferences;
 import de.danoeh.antennapod.playback.service.R;
 import org.greenrobot.eventbus.EventBus;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.Locale;
 
 public final class SkipUtils {
     private static final String TAG = "SkipUtils";
@@ -70,6 +77,76 @@ public final class SkipUtils {
                             context.getResources().getQuantityString(
                                     R.plurals.pref_feed_skip_ending_snackbar, skipEnd, skipEnd)));
             return true;
+        }
+        return false;
+    }
+
+    public static final class ChapterSkipTarget {
+        public final long matchedChapterStart;
+        public final long targetPositionMs;
+        public final String matchedChapterTitle;
+
+        public ChapterSkipTarget(long matchedChapterStart, long targetPositionMs, String matchedChapterTitle) {
+            this.matchedChapterStart = matchedChapterStart;
+            this.targetPositionMs = targetPositionMs;
+            this.matchedChapterTitle = matchedChapterTitle;
+        }
+    }
+
+    public static List<String> parseSkipKeywords(@Nullable String rawKeywords) {
+        if (rawKeywords == null || rawKeywords.trim().isEmpty()) {
+            return Collections.emptyList();
+        }
+        String[] parts = rawKeywords.split("[,;\\n]");
+        List<String> keywords = new ArrayList<>();
+        for (String part : parts) {
+            String trimmed = part.trim().toLowerCase(Locale.ROOT);
+            if (!trimmed.isEmpty()) {
+                keywords.add(trimmed);
+            }
+        }
+        return keywords;
+    }
+
+    @Nullable
+    public static ChapterSkipTarget findChapterSkipTarget(
+            @Nullable List<Chapter> chapters,
+            long positionMs,
+            long durationMs,
+            @Nullable String rawKeywords) {
+        List<String> keywords = parseSkipKeywords(rawKeywords);
+        if (keywords.isEmpty() || chapters == null || chapters.isEmpty()) {
+            return null;
+        }
+        int currentIdx = Chapter.getAfterPosition(chapters, (int) positionMs);
+        if (currentIdx < 0) {
+            return null;
+        }
+        Chapter current = chapters.get(currentIdx);
+        if (!chapterTitleMatches(current, keywords)) {
+            return null;
+        }
+        int nextIdx = currentIdx + 1;
+        while (nextIdx < chapters.size() && chapterTitleMatches(chapters.get(nextIdx), keywords)) {
+            nextIdx++;
+        }
+        long targetMs = nextIdx < chapters.size() ? chapters.get(nextIdx).getStart() : durationMs;
+        if (targetMs <= positionMs) {
+            return null;
+        }
+        return new ChapterSkipTarget(current.getStart(), targetMs, current.getTitle());
+    }
+
+    private static boolean chapterTitleMatches(Chapter chapter, List<String> keywords) {
+        String title = chapter.getTitle();
+        if (title == null || title.isEmpty()) {
+            return false;
+        }
+        String lowerTitle = title.toLowerCase(Locale.ROOT);
+        for (String keyword : keywords) {
+            if (lowerTitle.contains(keyword)) {
+                return true;
+            }
         }
         return false;
     }

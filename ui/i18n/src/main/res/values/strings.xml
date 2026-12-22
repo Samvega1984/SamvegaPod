@@ -1091,4 +1091,37 @@
     <string name="aa_time_left">%s left</string>
     <string name="aa_speed_label">Speed (%s)</string>
     <string name="aa_favorites_label">Favorites</string>
+    <string name="speed_scope_global">Global</string>
+    <string name="speed_scope_this_podcast">This podcast</string>
+    <string name="audio_enhancements_label">Audio enhancements</string>
+    <string name="volume_boost_label">Volume boost</string>
+    <string name="volume_boost_off">Off</string>
+    <string name="volume_boost_light">Light</string>
+    <string name="volume_boost_medium">Medium</string>
+    <string name="volume_boost_heavy">Heavy</string>
+    <string name="pref_voice_boost_title">Voice boost</string>
+    <string name="pref_voice_boost_sum">Enhance speech frequencies for clearer dialogue</string>
+    <string name="sleep_timer_chapters_label">Chapters</string>
+    <string name="sleep_timer_preset_15m">15m</string>
+    <string name="sleep_timer_preset_30m">30m</string>
+    <string name="sleep_timer_preset_45m">45m</string>
+    <string name="sleep_timer_preset_60m">60m</string>
+    <string name="sleep_timer_end_of_chapter">End of chapter</string>
+    <string name="sleep_timer_end_of_episode">End of episode</string>
+    <plurals name="num_chapters">
+        <item quantity="one">%d chapter</item>
+        <item quantity="other">%d chapters</item>
+    </plurals>
+    <string name="pref_chapter_skip_keywords_title">Auto-skip chapters by keyword</string>
+    <string name="pref_chapter_skip_keywords_sum">Skip chapters whose title contains any comma-separated keyword (e.g. Sponsor, Ad, Outro)</string>
+    <string name="pref_chapter_skip_keywords_disabled">Disabled</string>
+    <string name="pref_long_press_skip_chapter_title">Long-press skip jumps chapters</string>
+    <string name="pref_long_press_skip_chapter_sum">Long-press forward or rewind in the player to jump to the next or previous chapter</string>
+    <string name="chapter_auto_skipped_snackbar">Skipped chapter: %1$s</string>
+    <string name="transcript_search_hint">Search transcript</string>
+    <string name="transcript_search_next">Next match</string>
+    <string name="transcript_search_prev">Previous match</string>
+    <string name="transcript_search_clear">Clear search</string>
+    <string name="home_favorites_title">Favorites</string>
+    <string name="home_favorites_empty_text">Mark episodes as favorites to access them quickly here.</string>
 </resources>

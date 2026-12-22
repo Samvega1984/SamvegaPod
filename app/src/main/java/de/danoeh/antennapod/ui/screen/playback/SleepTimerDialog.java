@@ -70,6 +70,7 @@ public class SleepTimerDialog extends BottomSheetDialogFragment {
     private Disposable disposable;
     private volatile Integer currentQueueSize = null;
     private volatile FeedMedia currentMedia = null;
+    private boolean updatingPreset = false;
 
     public SleepTimerDialog() {
     }
@@ -138,6 +139,7 @@ public class SleepTimerDialog extends BottomSheetDialogFragment {
         // add "title" for all options
         spinnerContent.add(getString(R.string.time_minutes));
         spinnerContent.add(getString(R.string.sleep_timer_episodes_label));
+        spinnerContent.add(getString(R.string.sleep_timer_chapters_label));
         ArrayAdapter<String> spinnerAdapter = new ArrayAdapter<>(
                 getContext(), android.R.layout.simple_spinner_item, spinnerContent);
         spinnerAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
@@ -148,6 +150,12 @@ public class SleepTimerDialog extends BottomSheetDialogFragment {
 
             @Override
             public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {
+                if (updatingPreset) {
+                    updatingPreset = false;
+                    sleepTimerTypeInitialized = true;
+                    refreshUiState();
+                    return;
+                }
                 try {
                     SleepTimerPreferences.setLastTimer(String.valueOf(getSelectedSleepTime()));
                 } catch (NumberFormatException ignore) {
@@ -226,6 +234,12 @@ public class SleepTimerDialog extends BottomSheetDialogFragment {
                         Bundle.EMPTY);
             });
         });
+        viewBinding.preset15m.setOnClickListener(v -> armPreset(SleepTimerType.CLOCK, 15));
+        viewBinding.preset30m.setOnClickListener(v -> armPreset(SleepTimerType.CLOCK, 30));
+        viewBinding.preset45m.setOnClickListener(v -> armPreset(SleepTimerType.CLOCK, 45));
+        viewBinding.preset60m.setOnClickListener(v -> armPreset(SleepTimerType.CLOCK, 60));
+        viewBinding.presetEndOfChapter.setOnClickListener(v -> armPreset(SleepTimerType.CHAPTERS, 1));
+        viewBinding.presetEndOfEpisode.setOnClickListener(v -> armPreset(SleepTimerType.EPISODES, 1));
         viewBinding.setSleeptimerButton.setOnClickListener(v -> {
             if (!PlaybackServiceInterface.isPlaying
                     && PlaybackPreferences.getCurrentlyPlayingFeedMediaId() == PlaybackPreferences.NO_MEDIA_PLAYING) {
@@ -246,6 +260,25 @@ public class SleepTimerDialog extends BottomSheetDialogFragment {
             }
         });
         return viewBinding.getRoot();
+    }
+
+    private void armPreset(SleepTimerType type, long value) {
+        if (!PlaybackServiceInterface.isPlaying
+                && PlaybackPreferences.getCurrentlyPlayingFeedMediaId() == PlaybackPreferences.NO_MEDIA_PLAYING) {
+            Snackbar.make(viewBinding.getRoot(), R.string.no_media_playing_label, Snackbar.LENGTH_LONG).show();
+            return;
+        }
+        SleepTimerPreferences.setSleepTimerType(type);
+        SleepTimerPreferences.setLastTimer(String.valueOf(value));
+        updatingPreset = viewBinding.sleepTimerType.getSelectedItemPosition() != type.index;
+        viewBinding.sleepTimerType.setSelection(type.index);
+        viewBinding.timeEditText.setText(String.valueOf(value));
+        PlaybackController.bindToMedia3Service(getActivity(), mediaController -> {
+            mediaController.sendCustomCommand(
+                    MediaLibrarySessionCallback.SESSION_COMMAND_SET_SLEEP_TIMER,
+                    Bundle.EMPTY);
+        });
+        Keyboard.hide(getActivity());
     }
 
     private boolean isSleepTimerConfiguredForMostOfTheDay() {
@@ -292,7 +325,9 @@ public class SleepTimerDialog extends BottomSheetDialogFragment {
     private void refreshUiState() {
         // if we're using episode timer and continuous playback is disabled, don't
         // let the user use anything other than 1 episode
-        boolean isEpisodeType = SleepTimerPreferences.getSleepTimerType() == SleepTimerType.EPISODES;
+        SleepTimerType timerType = SleepTimerPreferences.getSleepTimerType();
+        boolean isEpisodeType = timerType == SleepTimerType.EPISODES;
+        boolean isChapterType = timerType == SleepTimerType.CHAPTERS;
         boolean noEpisodeSelection = isEpisodeType && !UserPreferences.isFollowQueue();
 
         if (noEpisodeSelection) {
@@ -309,7 +344,8 @@ public class SleepTimerDialog extends BottomSheetDialogFragment {
             viewBinding.playbackPreferencesButton.setVisibility(View.GONE);
             viewBinding.autoEnableCheckbox.setVisibility(View.VISIBLE);
             viewBinding.changeTimesButton.setVisibility(View.VISIBLE);
-            viewBinding.shakeToResetCheckbox.setVisibility(isEpisodeType ? View.GONE : View.VISIBLE);
+            viewBinding.shakeToResetCheckbox.setVisibility(
+                    isEpisodeType || isChapterType ? View.GONE : View.VISIBLE);
             viewBinding.vibrateCheckbox.setVisibility(View.VISIBLE);
             viewBinding.setSleeptimerButton.setEnabled(true);
             viewBinding.timeEditText.setEnabled(true);
@@ -331,6 +367,8 @@ public class SleepTimerDialog extends BottomSheetDialogFragment {
                 } else {
                     viewBinding.sleepTimerHintText.setVisibility(View.GONE);
                 }
+            } else if (isChapterType) {
+                viewBinding.sleepTimerHintText.setVisibility(View.GONE);
             } else {
                 // for time sleep timers check if the selected value exceeds the remaining play time in the episode
                 final int remaining = (currentMedia != null && currentMedia.getDuration() > 0)
@@ -358,7 +396,7 @@ public class SleepTimerDialog extends BottomSheetDialogFragment {
         viewBinding.extendSleepTenMinutesButton.setEnabled(!noEpisodeSelection);
         viewBinding.extendSleepTwentyMinutesButton.setEnabled(!noEpisodeSelection);
 
-        if (SleepTimerPreferences.getSleepTimerType() == SleepTimerType.CLOCK) {
+        if (timerType == SleepTimerType.CLOCK) {
             setupExtendButton(viewBinding.extendSleepFiveMinutesButton,
                     getString(R.string.extend_sleep_timer_label, EXTEND_FEW_MINUTES_DISPLAY_VALUE),
                     EXTEND_FEW_MINUTES);
@@ -368,6 +406,16 @@ public class SleepTimerDialog extends BottomSheetDialogFragment {
             setupExtendButton(viewBinding.extendSleepTwentyMinutesButton,
                     getString(R.string.extend_sleep_timer_label, EXTEND_LOTS_MINUTES_DISPLAY_VALUE),
                     EXTEND_LOTS_MINUTES);
+        } else if (timerType == SleepTimerType.CHAPTERS) {
+            setupExtendButton(viewBinding.extendSleepFiveMinutesButton,
+                    "+" + getResources().getQuantityString(R.plurals.num_chapters,
+                    EXTEND_FEW_EPISODES, EXTEND_FEW_EPISODES), EXTEND_FEW_EPISODES);
+            setupExtendButton(viewBinding.extendSleepTenMinutesButton,
+                    "+" + getResources().getQuantityString(R.plurals.num_chapters,
+                    EXTEND_MID_EPISODES, EXTEND_MID_EPISODES), EXTEND_MID_EPISODES);
+            setupExtendButton(viewBinding.extendSleepTwentyMinutesButton,
+                    "+" + getResources().getQuantityString(R.plurals.num_chapters,
+                    EXTEND_LOTS_EPISODES, EXTEND_LOTS_EPISODES), EXTEND_LOTS_EPISODES);
         } else {
             setupExtendButton(viewBinding.extendSleepFiveMinutesButton,
                     "+" + getResources().getQuantityString(R.plurals.num_episodes,
@@ -436,6 +484,9 @@ public class SleepTimerDialog extends BottomSheetDialogFragment {
 
         if (SleepTimerPreferences.getSleepTimerType() == SleepTimerType.EPISODES) {
             viewBinding.time.setText(getResources().getQuantityString(R.plurals.num_episodes,
+                    (int) event.getDisplayTimeLeft(), (int) event.getDisplayTimeLeft()));
+        } else if (SleepTimerPreferences.getSleepTimerType() == SleepTimerType.CHAPTERS) {
+            viewBinding.time.setText(getResources().getQuantityString(R.plurals.num_chapters,
                     (int) event.getDisplayTimeLeft(), (int) event.getDisplayTimeLeft()));
         } else {
             viewBinding.time.setText(Converter.getDurationStringLong((int) event.getDisplayTimeLeft()));

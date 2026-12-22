@@ -1,6 +1,7 @@
 package de.danoeh.antennapod.playback.service;
 
 import android.content.Intent;
+import android.media.audiofx.Equalizer;
 import android.media.audiofx.LoudnessEnhancer;
 import android.os.Bundle;
 import android.util.Log;
@@ -63,6 +64,7 @@ import de.danoeh.antennapod.playback.service.internal.MediaLibrarySessionCallbac
 import de.danoeh.antennapod.playback.service.internal.PlayableUtils;
 import de.danoeh.antennapod.playback.service.internal.SkipUtils;
 import de.danoeh.antennapod.playback.service.internal.SleepTimer;
+import de.danoeh.antennapod.playback.service.internal.ChapterSleepTimer;
 import de.danoeh.antennapod.playback.service.internal.ClockSleepTimer;
 import de.danoeh.antennapod.playback.service.internal.EpisodeSleepTimer;
 import de.danoeh.antennapod.storage.database.DBReader;
@@ -111,6 +113,7 @@ public class Media3PlaybackService extends MediaLibraryService {
     private Disposable chapterArtworkDisposable;
     private int lastChapterArtworkIndex = -1;
     private long lastSkipEndingCheckPosition = C.TIME_UNSET;
+    private long lastAutoSkippedChapterStart = -1;
     private boolean rewindAfterPausePending = false;
     private long lastPositionSaveTime = 0;
     private String playedMediaId = null;
@@ -119,6 +122,8 @@ public class Media3PlaybackService extends MediaLibraryService {
     private SleepTimer sleepTimer;
     @Nullable
     private LoudnessEnhancer loudnessEnhancer = null;
+    @Nullable
+    private Equalizer voiceBoostEqualizer = null;
     private float volumeAdaptionFactor = 1.0f;
     private LiveData<Integer> carConnectionLiveData;
     private volatile int carConnectionType = CarConnection.CONNECTION_TYPE_NOT_CONNECTED;
@@ -143,6 +148,7 @@ public class Media3PlaybackService extends MediaLibraryService {
             @Override
             public void onAudioSessionIdChanged(int audioSessionId) {
                 initLoudnessEnhancer(audioSessionId);
+                initVoiceBoostEqualizer(audioSessionId);
             }
 
             @Override
@@ -152,6 +158,7 @@ public class Media3PlaybackService extends MediaLibraryService {
             }
         });
         initLoudnessEnhancer(exoPlayer.getAudioSessionId());
+        initVoiceBoostEqualizer(exoPlayer.getAudioSessionId());
         Player maybeCastPlayer = CastPlayerWrapper.wrap(exoPlayer, this);
         player = new ForwardingPlayer(maybeCastPlayer) {
             @Override
@@ -285,6 +292,11 @@ public class Media3PlaybackService extends MediaLibraryService {
             public void seekTo(long positionMs) {
                 super.seekTo(positionMs);
                 lastSkipEndingCheckPosition = positionMs;
+                if (currentPlayable != null && currentPlayable.getChapters() != null) {
+                    int idx = Chapter.getAfterPosition(currentPlayable.getChapters(), (int) positionMs);
+                    lastAutoSkippedChapterStart = idx >= 0
+                            ? currentPlayable.getChapters().get(idx).getStart() : -1;
+                }
                 EventBus.getDefault().post(
                         new PlaybackPositionEvent((int) positionMs, (int) player.getDuration()));
                 updateChapterArtwork();
@@ -421,6 +433,12 @@ public class Media3PlaybackService extends MediaLibraryService {
             } else if (customCommand.customAction.equals(SESSION_COMMAND_EXTEND_SLEEP_TIMER.customAction)) {
                 extendSleepTimer(MediaLibrarySessionCallback.getLong(args, 0));
                 return Futures.immediateFuture(new SessionResult(SessionResult.RESULT_SUCCESS));
+            } else if (customCommand.customAction.equals(SESSION_COMMAND_AUDIO_EFFECTS_CHANGED.customAction)) {
+                volumeAdaptionFactor = resolveEffectiveVolumeAdaption(
+                        currentPlayable, UserPreferences.getGlobalVolumeAdaption()).getAdaptionFactor();
+                applyVolumeAdaption(1.0f);
+                applyVoiceBoost();
+                return Futures.immediateFuture(new SessionResult(SessionResult.RESULT_SUCCESS));
             }
             return super.onCustomCommand(session, controller, customCommand, args);
         }
@@ -544,6 +562,7 @@ public class Media3PlaybackService extends MediaLibraryService {
             }
             lastChapterArtworkIndex = -1;
             lastSkipEndingCheckPosition = C.TIME_UNSET;
+            lastAutoSkippedChapterStart = -1;
             if (mediaItem == null) {
                 if (currentPlayable != null
                         && CastPlayerWrapper.hasPlaybackJustFinished(Media3PlaybackService.this)) {
@@ -614,6 +633,10 @@ public class Media3PlaybackService extends MediaLibraryService {
             loudnessEnhancer.release();
             loudnessEnhancer = null;
         }
+        if (voiceBoostEqualizer != null) {
+            voiceBoostEqualizer.release();
+            voiceBoostEqualizer = null;
+        }
         if (player != null) {
             player.removeListener(playerListener);
             player.release();
@@ -660,6 +683,18 @@ public class Media3PlaybackService extends MediaLibraryService {
                                         position, duration, speed)) {
                                     lastSkipEndingCheckPosition = duration;
                                     player.seekTo(duration);
+                                } else {
+                                    SkipUtils.ChapterSkipTarget skipTarget = SkipUtils.findChapterSkipTarget(
+                                            currentPlayable.getChapters(), position, duration,
+                                            UserPreferences.getChapterSkipKeywords());
+                                    if (skipTarget != null
+                                            && skipTarget.matchedChapterStart != lastAutoSkippedChapterStart) {
+                                        lastAutoSkippedChapterStart = skipTarget.matchedChapterStart;
+                                        player.seekTo(skipTarget.targetPositionMs);
+                                        EventBus.getDefault().post(new MessageEvent(getString(
+                                                R.string.chapter_auto_skipped_snackbar,
+                                                skipTarget.matchedChapterTitle)));
+                                    }
                                 }
                             }
                             updateChapterArtwork();
@@ -802,11 +837,10 @@ public class Media3PlaybackService extends MediaLibraryService {
                 == FeedPreferences.SkipSilence.AGGRESSIVE;
         PlaybackPreferences.setCurrentlyPlayingTemporarySkipSilence(enabled);
         exoPlayer.setSkipSilenceEnabled(enabled);
-        if (currentPlayable.getItem() != null && currentPlayable.getItem().getFeed() != null) {
-            volumeAdaptionFactor = currentPlayable.getItem().getFeed()
-                    .getPreferences().getVolumeAdaptionSetting().getAdaptionFactor();
-            applyVolumeAdaption(1.0f);
-        }
+        volumeAdaptionFactor = resolveEffectiveVolumeAdaption(
+                currentPlayable, UserPreferences.getGlobalVolumeAdaption()).getAdaptionFactor();
+        applyVolumeAdaption(1.0f);
+        applyVoiceBoost();
         updatePlaybackPreferences();
         if (mediaSession != null) {
             sessionCallback.refreshNotification(mediaSession);
@@ -1172,6 +1206,9 @@ public class Media3PlaybackService extends MediaLibraryService {
         }
         if (SleepTimerPreferences.getSleepTimerType() == SleepTimerType.EPISODES) {
             sleepTimer = new EpisodeSleepTimer(this);
+        } else if (SleepTimerPreferences.getSleepTimerType() == SleepTimerType.CHAPTERS) {
+            sleepTimer = new ChapterSleepTimer(this,
+                    () -> currentPlayable != null ? currentPlayable.getChapters() : null);
         } else {
             sleepTimer = new ClockSleepTimer(this);
         }
@@ -1208,7 +1245,8 @@ public class Media3PlaybackService extends MediaLibraryService {
                 && currentPlayable.getItem().getFeed().getId() == event.getFeedId()) {
             currentPlayable.getItem().getFeed().getPreferences()
                     .setVolumeAdaptionSetting(event.getVolumeAdaptionSetting());
-            volumeAdaptionFactor = event.getVolumeAdaptionSetting().getAdaptionFactor();
+            volumeAdaptionFactor = resolveEffectiveVolumeAdaption(
+                    currentPlayable, UserPreferences.getGlobalVolumeAdaption()).getAdaptionFactor();
             applyVolumeAdaption(1.0f);
         }
     }
@@ -1335,6 +1373,77 @@ public class Media3PlaybackService extends MediaLibraryService {
         } catch (Exception e) {
             Log.d(TAG, e.toString());
             this.loudnessEnhancer = null;
+        }
+    }
+
+    static VolumeAdaptionSetting resolveEffectiveVolumeAdaption(
+            @Nullable FeedMedia playable, VolumeAdaptionSetting globalSetting) {
+        if (playable != null && playable.getItem() != null
+                && playable.getItem().getFeed() != null
+                && playable.getItem().getFeed().getPreferences() != null) {
+            VolumeAdaptionSetting feedSetting = playable.getItem().getFeed()
+                    .getPreferences().getVolumeAdaptionSetting();
+            if (feedSetting != null && feedSetting != VolumeAdaptionSetting.OFF) {
+                return feedSetting;
+            }
+        }
+        return globalSetting != null ? globalSetting : VolumeAdaptionSetting.OFF;
+    }
+
+    static short computeVoiceBoostGain(int centerFreqMilliHz, short minLevel, short maxLevel) {
+        int freqHz = centerFreqMilliHz / 1000;
+        int gainMb;
+        if (freqHz < 200) {
+            gainMb = -200;
+        } else if (freqHz < 500) {
+            gainMb = 0;
+        } else if (freqHz < 1000) {
+            gainMb = 150;
+        } else if (freqHz <= 4000) {
+            gainMb = 350;
+        } else if (freqHz <= 8000) {
+            gainMb = 150;
+        } else {
+            gainMb = -100;
+        }
+        return (short) Math.max(minLevel, Math.min(maxLevel, gainMb));
+    }
+
+    private void initVoiceBoostEqualizer(int audioSessionId) {
+        Equalizer oldEq = this.voiceBoostEqualizer;
+        try {
+            Equalizer newEq = new Equalizer(0, audioSessionId);
+            if (oldEq != null) {
+                oldEq.release();
+            }
+            this.voiceBoostEqualizer = newEq;
+            applyVoiceBoost();
+        } catch (Exception e) {
+            Log.d(TAG, e.toString());
+            this.voiceBoostEqualizer = null;
+        }
+    }
+
+    private void applyVoiceBoost() {
+        Equalizer eq = this.voiceBoostEqualizer;
+        if (eq == null) {
+            return;
+        }
+        try {
+            boolean enabled = UserPreferences.isVoiceBoostEnabled();
+            if (enabled) {
+                short[] range = eq.getBandLevelRange();
+                short minLevel = range[0];
+                short maxLevel = range[1];
+                short numBands = eq.getNumberOfBands();
+                for (short band = 0; band < numBands; band++) {
+                    int centerFreq = eq.getCenterFreq(band);
+                    eq.setBandLevel(band, computeVoiceBoostGain(centerFreq, minLevel, maxLevel));
+                }
+            }
+            eq.setEnabled(enabled);
+        } catch (Exception e) {
+            Log.d(TAG, e.toString());
         }
     }
 

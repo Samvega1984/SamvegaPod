@@ -32,6 +32,7 @@ import de.danoeh.antennapod.model.feed.FeedCounter;
 import de.danoeh.antennapod.model.feed.FeedPreferences;
 import de.danoeh.antennapod.model.feed.SortOrder;
 import de.danoeh.antennapod.model.feed.SubscriptionsFilter;
+import de.danoeh.antennapod.model.feed.VolumeAdaptionSetting;
 
 /**
  * Provides access to preferences set by the user in the settings screen. A
@@ -91,6 +92,10 @@ public abstract class UserPreferences {
     public static final String PREF_PAUSE_PLAYBACK_FOR_FOCUS_LOSS = "prefPauseForFocusLoss";
     private static final String PREF_TIME_RESPECTS_SPEED = "prefPlaybackTimeRespectsSpeed";
     public static final String PREF_STREAM_OVER_DOWNLOAD = "prefStreamOverDownload";
+    public static final String PREF_GLOBAL_VOLUME_ADAPTION = "prefGlobalVolumeAdaption";
+    public static final String PREF_VOICE_BOOST = "prefVoiceBoost";
+    public static final String PREF_CHAPTER_SKIP_KEYWORDS = "prefChapterSkipKeywords";
+    public static final String PREF_LONG_PRESS_SKIP_CHAPTER = "prefLongPressSkipChapter";
 
     // Network
     private static final String PREF_ENQUEUE_DOWNLOADED = "prefEnqueueDownloaded";
@@ -1054,5 +1059,42 @@ public abstract class UserPreferences {
 
     public static void setAndroidAutoHidePlayedEpisodes(boolean hide) {
         prefs.edit().putBoolean(PREF_AA_HIDE_PLAYED_EPISODES, hide).apply();
+    }
+
+    public static VolumeAdaptionSetting getGlobalVolumeAdaption() {
+        int value = prefs.getInt(PREF_GLOBAL_VOLUME_ADAPTION, VolumeAdaptionSetting.OFF.toInteger());
+        try {
+            return VolumeAdaptionSetting.fromInteger(value);
+        } catch (IllegalArgumentException e) {
+            return VolumeAdaptionSetting.OFF;
+        }
+    }
+
+    public static void setGlobalVolumeAdaption(@NonNull VolumeAdaptionSetting setting) {
+        prefs.edit().putInt(PREF_GLOBAL_VOLUME_ADAPTION, setting.toInteger()).apply();
+    }
+
+    public static boolean isVoiceBoostEnabled() {
+        return prefs.getBoolean(PREF_VOICE_BOOST, false);
+    }
+
+    public static void setVoiceBoostEnabled(boolean enabled) {
+        prefs.edit().putBoolean(PREF_VOICE_BOOST, enabled).apply();
+    }
+
+    public static String getChapterSkipKeywords() {
+        return prefs.getString(PREF_CHAPTER_SKIP_KEYWORDS, "");
+    }
+
+    public static void setChapterSkipKeywords(@Nullable String keywords) {
+        prefs.edit().putString(PREF_CHAPTER_SKIP_KEYWORDS, keywords == null ? "" : keywords).apply();
+    }
+
+    public static boolean isLongPressSkipChapter() {
+        return prefs.getBoolean(PREF_LONG_PRESS_SKIP_CHAPTER, true);
+    }
+
+    public static void setLongPressSkipChapter(boolean enabled) {
+        prefs.edit().putBoolean(PREF_LONG_PRESS_SKIP_CHAPTER, enabled).apply();
     }
 }

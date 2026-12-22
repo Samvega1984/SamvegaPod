@@ -4,11 +4,15 @@ import android.app.Activity;
 import android.content.res.Resources;
 import android.os.Build;
 import android.os.Bundle;
+import android.text.TextUtils;
 import androidx.annotation.NonNull;
 import androidx.collection.ArrayMap;
+import androidx.preference.EditTextPreference;
 import androidx.preference.ListPreference;
 import androidx.preference.Preference;
 import de.danoeh.antennapod.R;
+import de.danoeh.antennapod.playback.service.PlaybackController;
+import de.danoeh.antennapod.playback.service.internal.MediaLibrarySessionCallback;
 import de.danoeh.antennapod.storage.preferences.UserPreferences;
 import de.danoeh.antennapod.ui.preferences.screen.AnimatedPreferenceFragment;
 import de.danoeh.antennapod.ui.screen.feed.preferences.SkipPreferenceDialog;
@@ -56,6 +60,38 @@ public class PlaybackPreferencesFragment extends AnimatedPreferenceFragment {
         }
 
         buildEnqueueLocationPreference();
+        buildAudioAndChapterPreferences();
+    }
+
+    private void buildAudioAndChapterPreferences() {
+        Preference voiceBoostPref = requirePreference(UserPreferences.PREF_VOICE_BOOST);
+        voiceBoostPref.setOnPreferenceChangeListener((preference, newValue) -> {
+            if (newValue instanceof Boolean enabled) {
+                UserPreferences.setVoiceBoostEnabled(enabled);
+                PlaybackController.bindToMedia3Service(getContext(), controller ->
+                        controller.sendCustomCommand(
+                                MediaLibrarySessionCallback.SESSION_COMMAND_AUDIO_EFFECTS_CHANGED,
+                                Bundle.EMPTY));
+                return true;
+            }
+            return false;
+        });
+
+        EditTextPreference keywordsPref = requirePreference(UserPreferences.PREF_CHAPTER_SKIP_KEYWORDS);
+        updateChapterSkipKeywordsSummary(keywordsPref, keywordsPref.getText());
+        keywordsPref.setOnPreferenceChangeListener((preference, newValue) -> {
+            String value = newValue instanceof String str ? str : "";
+            updateChapterSkipKeywordsSummary(keywordsPref, value);
+            return true;
+        });
+    }
+
+    private void updateChapterSkipKeywordsSummary(Preference preference, String rawValue) {
+        if (TextUtils.isEmpty(rawValue) || rawValue.trim().isEmpty()) {
+            preference.setSummary(R.string.pref_chapter_skip_keywords_disabled);
+        } else {
+            preference.setSummary(rawValue.trim());
+        }
     }
 
     private void buildEnqueueLocationPreference() {

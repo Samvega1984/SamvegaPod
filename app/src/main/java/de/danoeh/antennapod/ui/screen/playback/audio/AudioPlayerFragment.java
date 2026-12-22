@@ -195,6 +195,9 @@ public class AudioPlayerFragment extends Fragment implements
             });
         });
         butRev.setOnLongClickListener(v -> {
+            if (UserPreferences.isLongPressSkipChapter() && seekToAdjacentChapter(false)) {
+                return true;
+            }
             SkipPreferenceDialog.showSkipPreference(getContext(),
                     SkipPreferenceDialog.SkipDirection.SKIP_REWIND, txtvRev);
             return true;
@@ -219,13 +222,52 @@ public class AudioPlayerFragment extends Fragment implements
             });
         });
         butFF.setOnLongClickListener(v -> {
+            if (UserPreferences.isLongPressSkipChapter() && seekToAdjacentChapter(true)) {
+                return true;
+            }
             SkipPreferenceDialog.showSkipPreference(getContext(),
                     SkipPreferenceDialog.SkipDirection.SKIP_FORWARD, txtvFF);
-            return false;
+            return true;
         });
         butSkip.setOnClickListener(v -> {
             PlaybackController.bindToMedia3Service(getContext(), MediaController::seekToNextMediaItem);
         });
+    }
+
+    private boolean seekToAdjacentChapter(boolean forward) {
+        FeedMedia media = currentMedia;
+        if (media == null || media.getChapters() == null || media.getChapters().size() <= 1) {
+            return false;
+        }
+        List<Chapter> chapters = media.getChapters();
+        int currentPosition = media.getPosition();
+        int currentIdx = Chapter.getAfterPosition(chapters, currentPosition);
+        long targetMs;
+        if (forward) {
+            int nextIdx = currentIdx + 1;
+            if (nextIdx >= chapters.size()) {
+                return false;
+            }
+            targetMs = chapters.get(nextIdx).getStart();
+        } else {
+            if (currentIdx < 0) {
+                return false;
+            }
+            long currentStart = chapters.get(currentIdx).getStart();
+            if (currentPosition - currentStart > 3000) {
+                targetMs = currentStart;
+            } else {
+                targetMs = chapters.get(Math.max(0, currentIdx - 1)).getStart();
+            }
+        }
+        PlaybackController.bindToMedia3Service(getContext(), controller -> {
+            if (controller.getCurrentMediaItem() != null) {
+                controller.seekTo(targetMs);
+            } else {
+                seekWithoutPlaybackService(media, (int) targetMs);
+            }
+        });
+        return true;
     }
 
     @Subscribe(threadMode = ThreadMode.MAIN)

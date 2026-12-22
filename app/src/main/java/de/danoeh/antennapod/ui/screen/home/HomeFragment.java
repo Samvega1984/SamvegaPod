@@ -26,6 +26,7 @@ import de.danoeh.antennapod.ui.screen.SearchFragment;
 import de.danoeh.antennapod.ui.screen.home.sections.DownloadsSection;
 import de.danoeh.antennapod.ui.screen.home.sections.EchoSection;
 import de.danoeh.antennapod.ui.screen.home.sections.EpisodesSurpriseSection;
+import de.danoeh.antennapod.ui.screen.home.sections.FavoritesSection;
 import de.danoeh.antennapod.ui.screen.home.sections.InboxSection;
 import de.danoeh.antennapod.ui.screen.home.sections.QueueSection;
 import de.danoeh.antennapod.ui.screen.home.sections.SubscriptionsSection;
@@ -109,6 +110,7 @@ public class HomeFragment extends Fragment implements Toolbar.OnMenuItemClickLis
             case EpisodesSurpriseSection.TAG -> R.id.home_section_surprise;
             case SubscriptionsSection.TAG -> R.id.home_section_subscriptions;
             case DownloadsSection.TAG -> R.id.home_section_downloads;
+            case FavoritesSection.TAG -> R.id.home_section_favorites;
             default -> throw new IllegalArgumentException("Unknown section tag: " + sectionTag);
         };
     }
@@ -120,6 +122,7 @@ public class HomeFragment extends Fragment implements Toolbar.OnMenuItemClickLis
             case EpisodesSurpriseSection.TAG -> new EpisodesSurpriseSection();
             case SubscriptionsSection.TAG -> new SubscriptionsSection();
             case DownloadsSection.TAG -> new DownloadsSection();
+            case FavoritesSection.TAG -> new FavoritesSection();
             default -> null;
         };
     }

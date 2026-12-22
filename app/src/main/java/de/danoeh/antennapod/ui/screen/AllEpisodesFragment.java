@@ -31,14 +31,24 @@ import java.util.List;
 public class AllEpisodesFragment extends EpisodesListFragment {
     public static final String TAG = "EpisodesFragment";
     public static final String PREF_NAME = "PrefAllEpisodesFragment";
+    private static final String ARG_FILTER = "filter";
     private static Pair<Integer, Integer> scrollPosition = null;
+
+    public static AllEpisodesFragment newInstance(@NonNull FeedItemFilter filter) {
+        AllEpisodesFragment fragment = new AllEpisodesFragment();
+        Bundle args = new Bundle();
+        args.putStringArray(ARG_FILTER, filter.getValues());
+        fragment.setArguments(args);
+        return fragment;
+    }
 
     @NonNull
     @Override
     public View onCreateView(@NonNull LayoutInflater inflater, ViewGroup container, Bundle savedInstanceState) {
         final View root = super.onCreateView(inflater, container, savedInstanceState);
         toolbar.inflateMenu(R.menu.episodes);
-        toolbar.setTitle(R.string.episodes_label);
+        toolbar.setTitle(hasCustomFilter() && getFilter().showIsFavorite
+                ? R.string.favorite_episodes_label : R.string.episodes_label);
         updateToolbar();
         updateFilterUi();
         txtvInformation.setOnClickListener(
@@ -70,9 +80,15 @@ public class AllEpisodesFragment extends EpisodesListFragment {
         return DBReader.getTotalEpisodeCount(getFilter());
     }
 
+    private boolean hasCustomFilter() {
+        return getArguments() != null && getArguments().containsKey(ARG_FILTER);
+    }
+
     @Override
     protected FeedItemFilter getFilter() {
-        FeedItemFilter filter = new FeedItemFilter(UserPreferences.getPrefFilterAllEpisodes());
+        FeedItemFilter filter = hasCustomFilter()
+                ? new FeedItemFilter(getArguments().getStringArray(ARG_FILTER))
+                : new FeedItemFilter(UserPreferences.getPrefFilterAllEpisodes());
         if (filter.showIsFavorite) {
             return new FeedItemFilter(filter, FeedItemFilter.INCLUDE_ALL_FEED_STATES);
         } else {

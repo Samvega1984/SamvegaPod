@@ -1,22 +1,32 @@
 package de.danoeh.antennapod.ui.screen.playback;
 
 import android.content.Context;
+import android.text.SpannableString;
+import android.text.Spanned;
 import android.text.TextUtils;
+import android.text.style.BackgroundColorSpan;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
 import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
 import androidx.core.content.ContextCompat;
 import androidx.recyclerview.widget.RecyclerView;
 import com.google.android.material.elevation.SurfaceColors;
+import de.danoeh.antennapod.R;
 import de.danoeh.antennapod.databinding.TranscriptItemBinding;
 import de.danoeh.antennapod.event.playback.PlaybackPositionEvent;
 import de.danoeh.antennapod.model.feed.FeedMedia;
 import de.danoeh.antennapod.model.feed.Transcript;
 import de.danoeh.antennapod.model.feed.TranscriptSegment;
 import de.danoeh.antennapod.ui.common.Converter;
+import de.danoeh.antennapod.ui.common.ThemeUtils;
 import de.danoeh.antennapod.ui.transcript.TranscriptViewholder;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashSet;
+import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 import org.apache.commons.lang3.ObjectUtils;
 import org.greenrobot.eventbus.EventBus;
@@ -32,6 +42,35 @@ public class TranscriptAdapter extends RecyclerView.Adapter<TranscriptViewholder
     private int highlightPosition = -1;
     private boolean inMultiselectMode = false;
     private final HashSet<Integer> selectedPositions = new HashSet<>();
+    private String searchQuery = "";
+    private int activeSearchSegmentIndex = -1;
+
+    public static List<Integer> findMatchingSegmentIndices(@Nullable Transcript transcript, @Nullable String query) {
+        if (transcript == null || query == null) {
+            return Collections.emptyList();
+        }
+        String normalized = query.trim().toLowerCase(Locale.ROOT);
+        if (normalized.isEmpty()) {
+            return Collections.emptyList();
+        }
+        List<Integer> matches = new ArrayList<>();
+        int count = transcript.getSegmentCount();
+        for (int i = 0; i < count; i++) {
+            TranscriptSegment seg = transcript.getSegmentAt(i);
+            String words = seg.getWords() != null ? seg.getWords().toLowerCase(Locale.ROOT) : "";
+            String speaker = seg.getSpeaker() != null ? seg.getSpeaker().toLowerCase(Locale.ROOT) : "";
+            if (words.contains(normalized) || speaker.contains(normalized)) {
+                matches.add(i);
+            }
+        }
+        return matches;
+    }
+
+    public void setSearchQuery(@Nullable String query, int activeMatchSegmentIndex) {
+        this.searchQuery = query != null ? query.trim().toLowerCase(Locale.ROOT) : "";
+        this.activeSearchSegmentIndex = activeMatchSegmentIndex;
+        notifyDataSetChanged();
+    }
 
     public TranscriptAdapter(Context context, SegmentClickListener segmentClickListener) {
         this.context = context;
@@ -88,15 +127,16 @@ public class TranscriptAdapter extends RecyclerView.Adapter<TranscriptViewholder
         });
 
         String timecode = Converter.getDurationStringLong((int) seg.getStartTime());
+        CharSequence displayWords = formatSegmentWords(seg.getWords(), position);
         if (!StringUtil.isBlank(seg.getSpeaker())) {
             if (position > 0 && media.getTranscript()
                     .getSegmentAt(position - 1).getSpeaker().equals(seg.getSpeaker())) {
                 holder.viewTimecode.setVisibility(View.GONE);
-                holder.viewContent.setText(seg.getWords());
+                holder.viewContent.setText(displayWords);
             } else {
                 holder.viewTimecode.setVisibility(View.VISIBLE);
                 holder.viewTimecode.setText(timecode + " • " + seg.getSpeaker());
-                holder.viewContent.setText(seg.getWords());
+                holder.viewContent.setText(displayWords);
             }
         } else {
             Set<String> speakers = media.getTranscript().getSpeakers();
@@ -106,14 +146,51 @@ public class TranscriptAdapter extends RecyclerView.Adapter<TranscriptViewholder
             } else {
                 holder.viewTimecode.setVisibility(View.GONE);
             }
-            holder.viewContent.setText(seg.getWords());
+            holder.viewContent.setText(displayWords);
         }
 
+        boolean matchesSearch = segmentMatchesSearch(seg);
         if (inMultiselectMode) {
             highlightViewHolder(holder, selectedPositions.contains(position));
+        } else if (matchesSearch) {
+            highlightViewHolder(holder, position == activeSearchSegmentIndex || position == highlightPosition);
+            holder.viewContent.setAlpha(1.0f);
+            holder.viewTimecode.setAlpha(1.0f);
         } else {
             highlightViewHolder(holder, position == highlightPosition);
         }
+    }
+
+    private boolean segmentMatchesSearch(TranscriptSegment seg) {
+        if (searchQuery.isEmpty()) {
+            return false;
+        }
+        String words = seg.getWords() != null ? seg.getWords().toLowerCase(Locale.ROOT) : "";
+        String speaker = seg.getSpeaker() != null ? seg.getSpeaker().toLowerCase(Locale.ROOT) : "";
+        return words.contains(searchQuery) || speaker.contains(searchQuery);
+    }
+
+    private CharSequence formatSegmentWords(@Nullable String rawWords, int position) {
+        String words = rawWords != null ? rawWords : "";
+        if (searchQuery.isEmpty() || words.isEmpty()) {
+            return words;
+        }
+        String lower = words.toLowerCase(Locale.ROOT);
+        int matchIdx = lower.indexOf(searchQuery);
+        if (matchIdx < 0) {
+            return words;
+        }
+        int colorAttr = position == activeSearchSegmentIndex
+                ? R.attr.colorPrimaryContainer : R.attr.colorSecondaryContainer;
+        int highlightColor = ThemeUtils.getColorFromAttr(context, colorAttr);
+        SpannableString spannable = new SpannableString(words);
+        while (matchIdx >= 0) {
+            int endIdx = Math.min(words.length(), matchIdx + searchQuery.length());
+            spannable.setSpan(new BackgroundColorSpan(highlightColor),
+                    matchIdx, endIdx, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            matchIdx = lower.indexOf(searchQuery, endIdx);
+        }
+        return spannable;
     }
 
     private void highlightViewHolder(TranscriptViewholder holder, boolean highlight) {

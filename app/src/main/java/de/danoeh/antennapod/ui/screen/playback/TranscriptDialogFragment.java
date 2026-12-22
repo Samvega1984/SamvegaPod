@@ -5,6 +5,8 @@ import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.os.Build;
 import android.os.Bundle;
+import android.text.Editable;
+import android.text.TextWatcher;
 import android.util.DisplayMetrics;
 import android.util.Log;
 import android.view.MenuItem;
@@ -41,6 +43,9 @@ import org.greenrobot.eventbus.EventBus;
 import org.greenrobot.eventbus.Subscribe;
 import org.greenrobot.eventbus.ThreadMode;
 
+import java.util.Collections;
+import java.util.List;
+
 public class TranscriptDialogFragment extends DialogFragment
         implements TranscriptAdapter.SegmentClickListener {
     public static final String TAG = "TranscriptFragment";
@@ -52,6 +57,8 @@ public class TranscriptDialogFragment extends DialogFragment
     private boolean doInitialScroll = true;
     private LinearLayoutManager layoutManager;
     private long loadedMediaId = -1;
+    private List<Integer> matchingIndices = Collections.emptyList();
+    private int currentMatchPointer = -1;
 
     @Override
     public void onResume() {
@@ -84,6 +91,7 @@ public class TranscriptDialogFragment extends DialogFragment
 
         viewBinding.toolbar.inflateMenu(R.menu.transcript);
         viewBinding.toolbar.setOnMenuItemClickListener(this::onMenuItemClick);
+        setupSearchBar();
 
         viewBinding.followAudioCheckbox.setChecked(true);
         viewBinding.progLoading.setVisibility(View.VISIBLE);
@@ -103,7 +111,81 @@ public class TranscriptDialogFragment extends DialogFragment
         viewBinding.toolbar.getMenu().findItem(R.id.action_cancel_copy).setVisible(multiselectMode);
         viewBinding.toolbar.getMenu().findItem(R.id.action_select_all).setVisible(multiselectMode);
         viewBinding.toolbar.getMenu().findItem(R.id.action_refresh).setVisible(!multiselectMode);
+        viewBinding.toolbar.getMenu().findItem(R.id.action_search).setVisible(!multiselectMode);
         viewBinding.followAudioCheckbox.setChecked(!multiselectMode);
+    }
+
+    private void setupSearchBar() {
+        viewBinding.searchInput.addTextChangedListener(new TextWatcher() {
+            @Override
+            public void beforeTextChanged(CharSequence s, int start, int count, int after) {
+            }
+
+            @Override
+            public void onTextChanged(CharSequence s, int start, int before, int count) {
+            }
+
+            @Override
+            public void afterTextChanged(Editable s) {
+                updateSearchMatches(s != null ? s.toString() : "", true);
+            }
+        });
+        viewBinding.searchPrevButton.setOnClickListener(v -> navigateSearchMatch(-1));
+        viewBinding.searchNextButton.setOnClickListener(v -> navigateSearchMatch(1));
+        viewBinding.searchClearButton.setOnClickListener(v -> {
+            viewBinding.searchInput.setText("");
+            viewBinding.searchBar.setVisibility(View.GONE);
+        });
+        updateSearchCountUi();
+    }
+
+    private void toggleSearchBar() {
+        if (viewBinding.searchBar.getVisibility() == View.VISIBLE) {
+            viewBinding.searchInput.setText("");
+            viewBinding.searchBar.setVisibility(View.GONE);
+        } else {
+            viewBinding.searchBar.setVisibility(View.VISIBLE);
+            viewBinding.searchInput.requestFocus();
+            updateSearchCountUi();
+        }
+    }
+
+    private void updateSearchMatches(String query, boolean jumpToFirst) {
+        matchingIndices = TranscriptAdapter.findMatchingSegmentIndices(transcript, query);
+        if (matchingIndices.isEmpty()) {
+            currentMatchPointer = -1;
+            adapter.setSearchQuery(query, -1);
+        } else {
+            if (jumpToFirst || currentMatchPointer < 0 || currentMatchPointer >= matchingIndices.size()) {
+                currentMatchPointer = 0;
+            }
+            int segmentIndex = matchingIndices.get(currentMatchPointer);
+            adapter.setSearchQuery(query, segmentIndex);
+            viewBinding.followAudioCheckbox.setChecked(false);
+            layoutManager.scrollToPositionWithOffset(segmentIndex, 0);
+        }
+        updateSearchCountUi();
+    }
+
+    private void navigateSearchMatch(int delta) {
+        if (matchingIndices.isEmpty()) {
+            return;
+        }
+        currentMatchPointer = (currentMatchPointer + delta + matchingIndices.size()) % matchingIndices.size();
+        int segmentIndex = matchingIndices.get(currentMatchPointer);
+        String query = viewBinding.searchInput.getText() != null ? viewBinding.searchInput.getText().toString() : "";
+        adapter.setSearchQuery(query, segmentIndex);
+        viewBinding.followAudioCheckbox.setChecked(false);
+        layoutManager.scrollToPositionWithOffset(segmentIndex, 0);
+        updateSearchCountUi();
+    }
+
+    private void updateSearchCountUi() {
+        boolean hasMatches = !matchingIndices.isEmpty();
+        int displayIndex = hasMatches ? (currentMatchPointer + 1) : 0;
+        viewBinding.searchMatchCount.setText(displayIndex + " / " + matchingIndices.size());
+        viewBinding.searchPrevButton.setEnabled(hasMatches);
+        viewBinding.searchNextButton.setEnabled(hasMatches);
     }
 
     private void copySelectedText() {
@@ -213,6 +295,9 @@ public class TranscriptDialogFragment extends DialogFragment
 
         viewBinding.progLoading.setVisibility(View.GONE);
         adapter.setMedia(media);
+        if (viewBinding.searchBar.getVisibility() == View.VISIBLE && viewBinding.searchInput.getText() != null) {
+            updateSearchMatches(viewBinding.searchInput.getText().toString(), false);
+        }
     }
 
     public void scrollToPosition(int pos) {
@@ -259,7 +344,10 @@ public class TranscriptDialogFragment extends DialogFragment
 
     private boolean onMenuItemClick(MenuItem item) {
         int id = item.getItemId();
-        if (id == R.id.action_refresh) {
+        if (id == R.id.action_search) {
+            toggleSearchBar();
+            return true;
+        } else if (id == R.id.action_refresh) {
             viewBinding.progLoading.setVisibility(View.VISIBLE);
             loadMediaInfo(true);
             return true;

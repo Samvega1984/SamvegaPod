@@ -15,6 +15,7 @@ public class SleepTimerPreferences {
     public static final String PREF_NAME = "SleepTimerDialog";
     private static final String PREF_VALUE_MINUTES = "LastValue";
     private static final String PREF_VALUE_EPISODES = "LastValueEpisodes";
+    private static final String PREF_VALUE_CHAPTERS = "LastValueChapters";
 
     private static final String PREF_TIMER_TYPE = "sleepTimerType";
     private static final String PREF_VIBRATE = "Vibrate";
@@ -40,22 +41,26 @@ public class SleepTimerPreferences {
     }
 
     public static void setLastTimer(String value) {
-        prefs.edit().putString(getSleepTimerType() == SleepTimerType.CLOCK
-                ? PREF_VALUE_MINUTES : PREF_VALUE_EPISODES, value).apply();
+        String key = switch (getSleepTimerType()) {
+            case CLOCK -> PREF_VALUE_MINUTES;
+            case EPISODES -> PREF_VALUE_EPISODES;
+            case CHAPTERS -> PREF_VALUE_CHAPTERS;
+        };
+        prefs.edit().putString(key, value).apply();
     }
 
     public static String lastTimerValue() {
-        if (getSleepTimerType() == SleepTimerType.CLOCK) {
-            return prefs.getString(PREF_VALUE_MINUTES, "15");
-        } else {
-            return prefs.getString(PREF_VALUE_EPISODES, "1");
-        }
+        return switch (getSleepTimerType()) {
+            case CLOCK -> prefs.getString(PREF_VALUE_MINUTES, "15");
+            case EPISODES -> prefs.getString(PREF_VALUE_EPISODES, "1");
+            case CHAPTERS -> prefs.getString(PREF_VALUE_CHAPTERS, "1");
+        };
     }
 
     public static long timerMillisOrEpisodes() {
         return switch (getSleepTimerType()) {
             case CLOCK -> TimeUnit.MINUTES.toMillis(Long.parseLong(lastTimerValue()));
-            case EPISODES -> Long.parseLong(SleepTimerPreferences.lastTimerValue());
+            case EPISODES, CHAPTERS -> Long.parseLong(SleepTimerPreferences.lastTimerValue());
         };
     }
 
