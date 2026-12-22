@@ -33,3 +33,7 @@ To run style checks and lint:
 SamvegaPod is based on **AntennaPod** and is licensed under the **GNU General Public License v3.0 (GPL-3.0)**. You can find the full license text in the [LICENSE](LICENSE) file.
 
 All credit for the original application goes to the [AntennaPod project](https://github.com/AntennaPod/AntennaPod) and its [contributors](CONTRIBUTORS.md). Note that SamvegaPod is an independent fork and is not supported by the AntennaPod team. Please report any issues with this fork on the [SamvegaPod issue tracker](https://github.com/Samvega1984/SamvegaPod/issues).
+
+## Privacy
+
+See the [Privacy Policy](PRIVACY.md) for details on how SamvegaPod handles data and network requests.
