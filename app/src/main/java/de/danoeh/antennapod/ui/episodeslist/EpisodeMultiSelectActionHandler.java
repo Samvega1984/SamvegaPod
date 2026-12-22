@@ -14,7 +14,6 @@ import de.danoeh.antennapod.R;
 import de.danoeh.antennapod.event.MessageEvent;
 import de.danoeh.antennapod.event.playback.PlaybackServiceEvent;
 import de.danoeh.antennapod.model.feed.Feed;
-import de.danoeh.antennapod.model.feed.FeedMedia;
 import de.danoeh.antennapod.net.download.serviceinterface.DownloadServiceInterface;
 import de.danoeh.antennapod.net.sync.serviceinterface.EpisodeAction;
 import de.danoeh.antennapod.net.sync.serviceinterface.SynchronizationQueue;
@@ -22,7 +21,6 @@ import de.danoeh.antennapod.playback.service.PlaybackController;
 import de.danoeh.antennapod.storage.database.DBWriter;
 import de.danoeh.antennapod.model.feed.FeedItem;
 import de.danoeh.antennapod.storage.preferences.PlaybackPreferences;
-import de.danoeh.antennapod.storage.preferences.SynchronizationSettings;
 import de.danoeh.antennapod.ui.share.ShareDialog;
 import de.danoeh.antennapod.ui.view.LocalDeleteModal;
 
@@ -101,23 +99,6 @@ public class EpisodeMultiSelectActionHandler {
     }
 
     private void markedCheckedPlayed(List<FeedItem> items) {
-        for (FeedItem item : items) {
-            item.setPlayed(true);
-            if (!item.getFeed().isLocalFeed() && item.getFeed().getState() != Feed.STATE_NOT_SUBSCRIBED
-                    && SynchronizationSettings.isProviderConnected()) {
-                FeedMedia media = item.getMedia();
-                // not all items have media, Gpodder only cares about those that do
-                if (media != null) {
-                    EpisodeAction actionPlay = new EpisodeAction.Builder(item, EpisodeAction.PLAY)
-                            .currentTimestamp()
-                            .started(media.getDuration() / 1000)
-                            .position(media.getDuration() / 1000)
-                            .total(media.getDuration() / 1000)
-                            .build();
-                    SynchronizationQueue.getInstance().enqueueEpisodeAction(actionPlay);
-                }
-            }
-        }
         DBWriter.markItemsPlayed(FeedItem.PLAYED, true, items);
         showMessage(R.plurals.marked_as_played_message, items.size());
     }

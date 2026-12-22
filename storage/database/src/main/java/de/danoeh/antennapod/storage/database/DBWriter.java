@@ -650,7 +650,17 @@ public class DBWriter {
      */
     @NonNull
     public static Future<?> markItemsPlayed(int played, boolean resetMediaPosition, List<FeedItem> items) {
+        return markItemsPlayed(played, resetMediaPosition, items, true);
+    }
+
+    @NonNull
+    public static Future<?> markItemsPlayed(int played, boolean resetMediaPosition,
+                                            List<FeedItem> items, boolean syncAction) {
+        List<FeedMedia> newlyPlayedMedia = new ArrayList<>();
         for (FeedItem item : items) {
+            if (played == FeedItem.PLAYED && syncAction && !item.isPlayed() && item.hasMedia()) {
+                newlyPlayedMedia.add(item.getMedia());
+            }
             if (item.hasMedia() && resetMediaPosition) {
                 item.getMedia().setPosition(0);
             }
@@ -661,6 +671,11 @@ public class DBWriter {
             adapter.open();
             adapter.setFeedItemsRead(played, resetMediaPosition, items);
             adapter.close();
+            if (!newlyPlayedMedia.isEmpty() && SynchronizationQueue.getInstance() != null) {
+                for (FeedMedia media : newlyPlayedMedia) {
+                    SynchronizationQueue.getInstance().enqueueEpisodePlayed(media, -1, true);
+                }
+            }
             EventBus.getDefault().post(new FeedItemEvent(items, true));
         });
     }

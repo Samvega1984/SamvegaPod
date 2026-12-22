@@ -763,10 +763,11 @@ public class Media3PlaybackService extends MediaLibraryService {
         boolean almostEnded = media.getDuration() > 0
                 && media.getPosition() >= media.getDuration() - smartMarkAsPlayedSecs * 1000;
 
-        SynchronizationQueue.getInstance().enqueueEpisodePlayed(media, startPosition, ended || almostEnded);
+        boolean markAsPlayed = ended || almostEnded || (skipped && !UserPreferences.shouldSkipKeepEpisode());
+        SynchronizationQueue.getInstance().enqueueEpisodePlayed(media, startPosition, markAsPlayed);
         if (item != null) {
-            if (ended || almostEnded || (skipped && !UserPreferences.shouldSkipKeepEpisode())) {
-                DBWriter.markItemsPlayed(FeedItem.PLAYED, ended || almostEnded, Collections.singletonList(item));
+            if (markAsPlayed) {
+                DBWriter.markItemsPlayed(FeedItem.PLAYED, ended || almostEnded, Collections.singletonList(item), false);
                 DBWriter.removeQueueItem(this, ended, item);
                 // Reload, the feed preferences might have changed since the media was loaded
                 Feed feed = DBReader.getFeed(item.getFeedId(), false, 0, 0);

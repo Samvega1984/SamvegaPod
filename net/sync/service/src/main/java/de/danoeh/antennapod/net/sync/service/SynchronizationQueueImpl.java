@@ -117,16 +117,18 @@ public class SynchronizationQueueImpl extends SynchronizationQueue {
         if (!SynchronizationSettings.isProviderConnected()) {
             return;
         }
-        if (media.getItem() == null || media.getItem().getFeed().isLocalFeed()
+        if (media == null || media.getItem() == null || media.getItem().getFeed() == null
+                || media.getItem().getFeed().isLocalFeed()
                 || media.getItem().getFeed().getState() == Feed.STATE_NOT_SUBSCRIBED) {
             return;
         }
-        if (startPosition < 0 || (!completed && startPosition >= media.getPosition())) {
+        if (!completed && (startPosition < 0 || startPosition >= media.getPosition())) {
             return;
         }
+        int effectiveStartPosition = startPosition >= 0 ? startPosition : media.getDuration();
         EpisodeAction action = new EpisodeAction.Builder(media.getItem(), EpisodeAction.PLAY)
                 .currentTimestamp()
-                .started(startPosition / 1000)
+                .started(effectiveStartPosition / 1000)
                 .position((completed ? media.getDuration() : media.getPosition()) / 1000)
                 .total(media.getDuration() / 1000)
                 .build();
