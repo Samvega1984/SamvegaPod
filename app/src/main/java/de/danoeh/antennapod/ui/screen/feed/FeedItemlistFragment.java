@@ -421,11 +421,8 @@ public class FeedItemlistFragment extends Fragment implements AdapterView.OnItem
         if (feed == null) {
             return;
         }
-        for (String downloadUrl : event.getUrls()) {
-            int pos = EpisodeDownloadEvent.indexOfItemWithDownloadUrl(feed.getItems(), downloadUrl);
-            if (pos >= 0) {
-                adapter.notifyItemChangedCompat(pos);
-            }
+        for (int pos : event.getMatchingIndices(feed.getItems())) {
+            adapter.notifyItemChangedCompat(pos);
         }
     }
 

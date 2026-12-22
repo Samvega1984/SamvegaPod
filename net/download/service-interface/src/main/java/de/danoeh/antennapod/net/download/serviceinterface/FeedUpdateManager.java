@@ -24,7 +24,11 @@ public abstract class FeedUpdateManager {
 
     public abstract void runOnce(Context context, Feed feed, boolean nextPage);
 
+    public abstract void runOnceForTag(Context context, @Nullable String tag);
+
     public abstract void runOnceOrAsk(@NonNull Context context);
 
     public abstract void runOnceOrAsk(@NonNull Context context, @Nullable Feed feed);
+
+    public abstract void runOnceOrAskForTag(@NonNull Context context, @Nullable String tag);
 }

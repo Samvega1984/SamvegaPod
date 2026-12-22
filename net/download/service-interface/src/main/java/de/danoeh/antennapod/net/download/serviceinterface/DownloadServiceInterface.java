@@ -1,6 +1,7 @@
 package de.danoeh.antennapod.net.download.serviceinterface;
 
 import android.content.Context;
+import androidx.annotation.Nullable;
 import de.danoeh.antennapod.model.download.DownloadStatus;
 import de.danoeh.antennapod.model.feed.FeedItem;
 import de.danoeh.antennapod.model.feed.FeedMedia;
@@ -11,11 +12,13 @@ import java.util.Map;
 public abstract class DownloadServiceInterface {
     public static final String WORK_TAG = "episodeDownload";
     public static final String WORK_TAG_EPISODE_URL = "episodeUrl:";
+    public static final String WORK_TAG_MEDIA_ID = "mediaId:";
     public static final String WORK_DATA_PROGRESS = "progress";
     public static final String WORK_DATA_MEDIA_ID = "media_id";
     public static final String WORK_DATA_WAS_QUEUED = "was_queued";
     private static DownloadServiceInterface impl;
     private Map<String, DownloadStatus> currentDownloads = new HashMap<>();
+    private Map<Long, DownloadStatus> currentDownloadsByMediaId = new HashMap<>();
 
     public static DownloadServiceInterface get() {
         return impl;
@@ -26,7 +29,13 @@ public abstract class DownloadServiceInterface {
     }
 
     public void setCurrentDownloads(Map<String, DownloadStatus> currentDownloads) {
+        setCurrentDownloads(currentDownloads, new HashMap<>());
+    }
+
+    public void setCurrentDownloads(Map<String, DownloadStatus> currentDownloads,
+                                    Map<Long, DownloadStatus> currentDownloadsByMediaId) {
         this.currentDownloads = currentDownloads;
+        this.currentDownloadsByMediaId = currentDownloadsByMediaId;
     }
 
     /**
@@ -44,17 +53,52 @@ public abstract class DownloadServiceInterface {
     public abstract void cancelAll(Context context);
 
     public boolean isDownloadingEpisode(String url) {
-        return currentDownloads.containsKey(url)
+        return url != null
+                && currentDownloads.containsKey(url)
                 && currentDownloads.get(url).getState() != DownloadStatus.STATE_COMPLETED;
     }
 
+    public boolean isDownloadingEpisode(@Nullable FeedMedia media) {
+        if (media == null) {
+            return false;
+        }
+        DownloadStatus byId = currentDownloadsByMediaId.get(media.getId());
+        if (byId != null && byId.getState() != DownloadStatus.STATE_COMPLETED) {
+            return true;
+        }
+        return isDownloadingEpisode(media.getDownloadUrl());
+    }
+
     public boolean isEpisodeQueued(String url) {
-        return currentDownloads.containsKey(url)
+        return url != null
+                && currentDownloads.containsKey(url)
                 && currentDownloads.get(url).getState() == DownloadStatus.STATE_QUEUED;
+    }
+
+    public boolean isEpisodeQueued(@Nullable FeedMedia media) {
+        if (media == null) {
+            return false;
+        }
+        DownloadStatus byId = currentDownloadsByMediaId.get(media.getId());
+        if (byId != null && byId.getState() == DownloadStatus.STATE_QUEUED) {
+            return true;
+        }
+        return isEpisodeQueued(media.getDownloadUrl());
     }
 
     public int getProgress(String url) {
         return isDownloadingEpisode(url) ? currentDownloads.get(url).getProgress() : -1;
+    }
+
+    public int getProgress(@Nullable FeedMedia media) {
+        if (media == null) {
+            return -1;
+        }
+        DownloadStatus byId = currentDownloadsByMediaId.get(media.getId());
+        if (byId != null && byId.getState() != DownloadStatus.STATE_COMPLETED) {
+            return byId.getProgress();
+        }
+        return getProgress(media.getDownloadUrl());
     }
 
     public abstract int getNumberOfActiveDownloads(Context context);

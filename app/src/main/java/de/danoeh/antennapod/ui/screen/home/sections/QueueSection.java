@@ -111,11 +111,8 @@ public class QueueSection extends HomeSection {
 
     @Subscribe(sticky = true, threadMode = ThreadMode.MAIN)
     public void onEventMainThread(EpisodeDownloadEvent event) {
-        for (String downloadUrl : event.getUrls()) {
-            int pos = EpisodeDownloadEvent.indexOfItemWithDownloadUrl(queue, downloadUrl);
-            if (pos >= 0) {
-                listAdapter.notifyItemChangedCompat(pos);
-            }
+        for (int pos : event.getMatchingIndices(queue)) {
+            listAdapter.notifyItemChangedCompat(pos);
         }
     }
 

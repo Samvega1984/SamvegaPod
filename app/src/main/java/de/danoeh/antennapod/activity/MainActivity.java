@@ -236,14 +236,23 @@ public class MainActivity extends CastEnabledActivity implements NavigationToolb
                 .getWorkInfosByTagLiveData(DownloadServiceInterface.WORK_TAG)
                 .observe(this, workInfos -> {
                     Map<String, DownloadStatus> updatedEpisodes = new HashMap<>();
+                    Map<Long, DownloadStatus> updatedByMediaId = new HashMap<>();
                     for (WorkInfo workInfo : workInfos) {
                         String downloadUrl = null;
+                        Long mediaId = null;
                         for (String tag : workInfo.getTags()) {
                             if (tag.startsWith(DownloadServiceInterface.WORK_TAG_EPISODE_URL)) {
                                 downloadUrl = tag.substring(DownloadServiceInterface.WORK_TAG_EPISODE_URL.length());
+                            } else if (tag.startsWith(DownloadServiceInterface.WORK_TAG_MEDIA_ID)) {
+                                try {
+                                    mediaId = Long.parseLong(
+                                            tag.substring(DownloadServiceInterface.WORK_TAG_MEDIA_ID.length()));
+                                } catch (NumberFormatException ignored) {
+                                    mediaId = null;
+                                }
                             }
                         }
-                        if (downloadUrl == null) {
+                        if (downloadUrl == null && mediaId == null) {
                             continue;
                         }
                         int status;
@@ -260,13 +269,20 @@ public class MainActivity extends CastEnabledActivity implements NavigationToolb
                             status = DownloadStatus.STATE_QUEUED;
                             progress = 0;
                         }
-                        if (updatedEpisodes.containsKey(downloadUrl) && status == DownloadStatus.STATE_COMPLETED) {
-                            continue; // In case of a duplicate, prefer running/queued over completed
+                        DownloadStatus downloadStatus = new DownloadStatus(status, progress);
+                        if (downloadUrl != null
+                                && (!updatedEpisodes.containsKey(downloadUrl)
+                                        || status != DownloadStatus.STATE_COMPLETED)) {
+                            updatedEpisodes.put(downloadUrl, downloadStatus);
                         }
-                        updatedEpisodes.put(downloadUrl, new DownloadStatus(status, progress));
+                        if (mediaId != null
+                                && (!updatedByMediaId.containsKey(mediaId)
+                                        || status != DownloadStatus.STATE_COMPLETED)) {
+                            updatedByMediaId.put(mediaId, downloadStatus);
+                        }
                     }
-                    DownloadServiceInterface.get().setCurrentDownloads(updatedEpisodes);
-                    EventBus.getDefault().postSticky(new EpisodeDownloadEvent(updatedEpisodes));
+                    DownloadServiceInterface.get().setCurrentDownloads(updatedEpisodes, updatedByMediaId);
+                    EventBus.getDefault().postSticky(new EpisodeDownloadEvent(updatedEpisodes, updatedByMediaId));
                 });
     }
 

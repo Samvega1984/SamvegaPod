@@ -32,6 +32,7 @@ import de.danoeh.antennapod.net.common.NetworkUtils;
 import de.danoeh.antennapod.model.download.DownloadError;
 import de.danoeh.antennapod.model.download.DownloadResult;
 import de.danoeh.antennapod.model.feed.Feed;
+import de.danoeh.antennapod.model.feed.FeedPreferences;
 import de.danoeh.antennapod.model.download.DownloadRequest;
 
 import de.danoeh.antennapod.net.download.serviceinterface.DownloadRequestBuilder;
@@ -66,12 +67,14 @@ public class FeedUpdateWorker extends Worker {
 
         List<Feed> toUpdate;
         long feedId = getInputData().getLong(FeedUpdateManagerImpl.EXTRA_FEED_ID, -1);
+        String feedTag = getInputData().getString(FeedUpdateManagerImpl.EXTRA_FEED_TAG);
         boolean allAreLocal = true;
         boolean force = false;
         boolean isAutomaticRefresh = !getInputData().getBoolean(FeedUpdateManagerImpl.EXTRA_MANUAL, false);
         boolean isAutomaticRefreshEnabled = !UserPreferences.isAutoUpdateDisabled();
         if (feedId == -1) { // Update all
             toUpdate = DBReader.getFeedList();
+            filterFeedsForTag(toUpdate, feedTag);
             Iterator<Feed> itr = toUpdate.iterator();
             while (itr.hasNext()) {
                 Feed feed = itr.next();
@@ -117,6 +120,19 @@ public class FeedUpdateWorker extends Worker {
         notificationManager.cancel(R.id.notification_updating_feeds);
         SynchronizationQueue.getInstance().syncImmediately();
         return Result.success();
+    }
+
+    static void filterFeedsForTag(List<Feed> feeds, @Nullable String feedTag) {
+        if (feedTag == null || feedTag.isEmpty() || FeedPreferences.TAG_ROOT.equals(feedTag)) {
+            return;
+        }
+        Iterator<Feed> itr = feeds.iterator();
+        while (itr.hasNext()) {
+            Feed feed = itr.next();
+            if (feed.getPreferences() == null || !feed.getPreferences().getTags().contains(feedTag)) {
+                itr.remove();
+            }
+        }
     }
 
     @NonNull

@@ -18,6 +18,7 @@ import de.danoeh.antennapod.storage.preferences.UserPreferences;
 import io.reactivex.rxjava3.core.Observable;
 import io.reactivex.rxjava3.schedulers.Schedulers;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Future;
@@ -32,7 +33,8 @@ public class DownloadServiceInterfaceImpl extends DownloadServiceInterface {
         } else {
             workRequest.setConstraints(getConstraints());
         }
-        WorkManager.getInstance(context).enqueueUniqueWork(item.getMedia().getDownloadUrl(),
+        WorkManager.getInstance(context).enqueueUniqueWork(
+                DownloadServiceInterface.WORK_TAG_MEDIA_ID + item.getMedia().getId(),
                 ExistingWorkPolicy.KEEP, workRequest.build());
     }
 
@@ -42,7 +44,8 @@ public class DownloadServiceInterfaceImpl extends DownloadServiceInterface {
         }
         OneTimeWorkRequest.Builder workRequest = getRequest(context, item);
         workRequest.setConstraints(getConstraints());
-        WorkManager.getInstance(context).enqueueUniqueWork(item.getMedia().getDownloadUrl(),
+        WorkManager.getInstance(context).enqueueUniqueWork(
+                DownloadServiceInterface.WORK_TAG_MEDIA_ID + item.getMedia().getId(),
                 ExistingWorkPolicy.KEEP, workRequest.build());
     }
 
@@ -50,6 +53,7 @@ public class DownloadServiceInterfaceImpl extends DownloadServiceInterface {
         OneTimeWorkRequest.Builder workRequest = new OneTimeWorkRequest.Builder(EpisodeDownloadWorker.class)
                 .setInitialDelay(0L, TimeUnit.MILLISECONDS)
                 .addTag(DownloadServiceInterface.WORK_TAG)
+                .addTag(DownloadServiceInterface.WORK_TAG_MEDIA_ID + item.getMedia().getId())
                 .addTag(DownloadServiceInterface.WORK_TAG_EPISODE_URL + item.getMedia().getDownloadUrl());
         if (!item.isTagged(FeedItem.TAG_QUEUE) && UserPreferences.enqueueDownloadedEpisodes()) {
             DBWriter.addQueueItem(context, item);
@@ -75,9 +79,18 @@ public class DownloadServiceInterfaceImpl extends DownloadServiceInterface {
         if (media.fileExists()) {
             DBWriter.deleteFeedMediaOfItem(context, media); // Remove partially downloaded file
         }
-        String tag = WORK_TAG_EPISODE_URL + media.getDownloadUrl();
-        Future<List<WorkInfo>> future = WorkManager.getInstance(context).getWorkInfosByTag(tag);
-        Observable.fromFuture(future)
+        String mediaTag = WORK_TAG_MEDIA_ID + media.getId();
+        String urlTag = media.getDownloadUrl() != null ? WORK_TAG_EPISODE_URL + media.getDownloadUrl() : null;
+        Future<List<WorkInfo>> mediaFuture = WorkManager.getInstance(context).getWorkInfosByTag(mediaTag);
+        Future<List<WorkInfo>> urlFuture = urlTag != null
+                ? WorkManager.getInstance(context).getWorkInfosByTag(urlTag) : null;
+        Observable.fromCallable(() -> {
+            List<WorkInfo> workInfos = new ArrayList<>(mediaFuture.get());
+            if (urlFuture != null) {
+                workInfos.addAll(urlFuture.get());
+            }
+            return workInfos;
+        })
                 .subscribeOn(Schedulers.computation())
                 .observeOn(Schedulers.computation())
                 .subscribe(
@@ -85,11 +98,18 @@ public class DownloadServiceInterfaceImpl extends DownloadServiceInterface {
                         for (WorkInfo info : workInfos) {
                             if (info.getTags().contains(DownloadServiceInterface.WORK_DATA_WAS_QUEUED)) {
                                 DBWriter.removeQueueItem(context, false, media.getItem());
+                                break;
                             }
                         }
-                        WorkManager.getInstance(context).cancelAllWorkByTag(tag);
+                        WorkManager.getInstance(context).cancelAllWorkByTag(mediaTag);
+                        if (urlTag != null) {
+                            WorkManager.getInstance(context).cancelAllWorkByTag(urlTag);
+                        }
                     }, exception -> {
-                        WorkManager.getInstance(context).cancelAllWorkByTag(tag);
+                        WorkManager.getInstance(context).cancelAllWorkByTag(mediaTag);
+                        if (urlTag != null) {
+                            WorkManager.getInstance(context).cancelAllWorkByTag(urlTag);
+                        }
                         exception.printStackTrace();
                     });
     }

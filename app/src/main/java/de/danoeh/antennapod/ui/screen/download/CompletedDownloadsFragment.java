@@ -38,6 +38,7 @@ import de.danoeh.antennapod.ui.swipeactions.SwipeActions;
 import de.danoeh.antennapod.ui.episodeslist.FeedItemMenuHandler;
 import de.danoeh.antennapod.model.feed.FeedItem;
 import de.danoeh.antennapod.model.feed.FeedItemFilter;
+import de.danoeh.antennapod.model.feed.FeedMedia;
 import de.danoeh.antennapod.model.feed.SortOrder;
 import de.danoeh.antennapod.net.download.serviceinterface.DownloadServiceInterface;
 import de.danoeh.antennapod.storage.preferences.UserPreferences;
@@ -70,6 +71,7 @@ public class CompletedDownloadsFragment extends Fragment
     private static final String KEY_UP_ARROW = "up_arrow";
 
     private Set<String> runningDownloads = new HashSet<>();
+    private Set<Long> runningDownloadMediaIds = new HashSet<>();
     private List<FeedItem> items = new ArrayList<>();
     private CompletedDownloadsListAdapter adapter;
     private EpisodeItemListRecyclerView recyclerView;
@@ -207,22 +209,38 @@ public class CompletedDownloadsFragment extends Fragment
     @Subscribe(sticky = true, threadMode = ThreadMode.MAIN)
     public void onEventMainThread(EpisodeDownloadEvent event) {
         Set<String> newRunningDownloads = new HashSet<>();
+        Set<Long> newRunningMediaIds = new HashSet<>();
         for (String url : event.getUrls()) {
             if (DownloadServiceInterface.get().isDownloadingEpisode(url)) {
                 newRunningDownloads.add(url);
             }
         }
-        if (!newRunningDownloads.equals(runningDownloads)) {
+        for (Long mediaId : event.getMediaIds()) {
+            FeedItem matchingItem = findItemByMediaId(items, mediaId);
+            if (matchingItem == null
+                    || DownloadServiceInterface.get().isDownloadingEpisode(matchingItem.getMedia())) {
+                newRunningMediaIds.add(mediaId);
+            }
+        }
+        if (!newRunningDownloads.equals(runningDownloads)
+                || !newRunningMediaIds.equals(runningDownloadMediaIds)) {
             runningDownloads = newRunningDownloads;
+            runningDownloadMediaIds = newRunningMediaIds;
             loadItems();
             return; // Refreshed anyway
         }
-        for (String downloadUrl : event.getUrls()) {
-            int pos = EpisodeDownloadEvent.indexOfItemWithDownloadUrl(items, downloadUrl);
-            if (pos >= 0) {
-                adapter.notifyItemChangedCompat(pos);
+        for (int pos : event.getMatchingIndices(items)) {
+            adapter.notifyItemChangedCompat(pos);
+        }
+    }
+
+    private static FeedItem findItemByMediaId(List<FeedItem> list, long mediaId) {
+        for (FeedItem item : list) {
+            if (item != null && item.getMedia() != null && item.getMedia().getId() == mediaId) {
+                return item;
             }
         }
+        return null;
     }
 
     @Override
@@ -313,17 +331,38 @@ public class CompletedDownloadsFragment extends Fragment
             List<FeedItem> downloadedItems = DBReader.getEpisodes(0, Integer.MAX_VALUE,
                     new FeedItemFilter(FeedItemFilter.DOWNLOADED, FeedItemFilter.INCLUDE_ALL_FEED_STATES), sortOrder);
 
-            List<String> mediaUrls = new ArrayList<>();
-            if (runningDownloads == null) {
-                return downloadedItems;
-            }
-            for (String url : runningDownloads) {
-                if (EpisodeDownloadEvent.indexOfItemWithDownloadUrl(downloadedItems, url) != -1) {
-                    continue; // Already in list
+            List<FeedItem> currentDownloads = new ArrayList<>();
+            Set<Long> seenMediaIds = new HashSet<>();
+            for (FeedItem downloaded : downloadedItems) {
+                if (downloaded.getMedia() != null) {
+                    seenMediaIds.add(downloaded.getMedia().getId());
                 }
-                mediaUrls.add(url);
             }
-            List<FeedItem> currentDownloads = DBReader.getFeedItemsWithUrl(mediaUrls);
+            for (Long mediaId : runningDownloadMediaIds) {
+                if (seenMediaIds.contains(mediaId)) {
+                    continue;
+                }
+                FeedMedia media = DBReader.getFeedMedia(mediaId);
+                if (media == null || !DownloadServiceInterface.get().isDownloadingEpisode(media)) {
+                    continue;
+                }
+                FeedItem downloadingItem = media.getItem();
+                if (downloadingItem != null) {
+                    currentDownloads.add(downloadingItem);
+                    seenMediaIds.add(mediaId);
+                }
+            }
+            List<String> mediaUrls = new ArrayList<>();
+            if (runningDownloads != null) {
+                for (String url : runningDownloads) {
+                    if (EpisodeDownloadEvent.indexOfItemWithDownloadUrl(downloadedItems, url) != -1
+                            || EpisodeDownloadEvent.indexOfItemWithDownloadUrl(currentDownloads, url) != -1) {
+                        continue; // Already in list
+                    }
+                    mediaUrls.add(url);
+                }
+                currentDownloads.addAll(DBReader.getFeedItemsWithUrl(mediaUrls));
+            }
             currentDownloads.addAll(downloadedItems);
             return currentDownloads;
         })

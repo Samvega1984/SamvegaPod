@@ -1,7 +1,9 @@
 package de.danoeh.antennapod.playback.service;
 
+import android.app.Service;
 import org.junit.Test;
 
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
@@ -23,5 +25,11 @@ public class Media3PlaybackServiceAutoTest {
         assertFalse(Media3PlaybackService.shouldBypassMobileStreamingConfirmation(true, false));
         assertFalse(Media3PlaybackService.shouldBypassMobileStreamingConfirmation(false, true));
         assertFalse(Media3PlaybackService.shouldBypassMobileStreamingConfirmation(false, false));
+    }
+
+    @Test
+    public void returnsStartNotStickyUnlessCasting() {
+        assertEquals(Service.START_NOT_STICKY, Media3PlaybackService.resolveStartCommandReturnValue(false));
+        assertEquals(Service.START_STICKY, Media3PlaybackService.resolveStartCommandReturnValue(true));
     }
 }

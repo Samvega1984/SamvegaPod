@@ -102,11 +102,8 @@ public class InboxSection extends HomeSection {
 
     @Subscribe(sticky = true, threadMode = ThreadMode.MAIN)
     public void onEventMainThread(EpisodeDownloadEvent event) {
-        for (String downloadUrl : event.getUrls()) {
-            int pos = EpisodeDownloadEvent.indexOfItemWithDownloadUrl(items, downloadUrl);
-            if (pos >= 0) {
-                adapter.notifyItemChangedCompat(pos);
-            }
+        for (int pos : event.getMatchingIndices(items)) {
+            adapter.notifyItemChangedCompat(pos);
         }
     }
 

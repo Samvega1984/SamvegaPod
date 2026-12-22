@@ -566,6 +566,16 @@ public class Media3PlaybackService extends MediaLibraryService {
         }
     };
 
+    @Override
+    public int onStartCommand(@Nullable Intent intent, int flags, int startId) {
+        super.onStartCommand(intent, flags, startId);
+        return resolveStartCommandReturnValue(isCasting());
+    }
+
+    static int resolveStartCommandReturnValue(boolean casting) {
+        return casting ? START_STICKY : START_NOT_STICKY;
+    }
+
     @Nullable
     @Override
     public MediaLibrarySession onGetSession(@NonNull MediaSession.ControllerInfo controllerInfo) {

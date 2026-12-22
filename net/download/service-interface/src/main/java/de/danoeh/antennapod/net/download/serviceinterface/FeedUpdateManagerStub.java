@@ -24,10 +24,18 @@ public class FeedUpdateManagerStub extends FeedUpdateManager {
     }
 
     @Override
+    public void runOnceForTag(Context context, @Nullable String tag) {
+    }
+
+    @Override
     public void runOnceOrAsk(@NonNull Context context) {
     }
 
     @Override
     public void runOnceOrAsk(@NonNull Context context, @Nullable Feed feed) {
+    }
+
+    @Override
+    public void runOnceOrAskForTag(@NonNull Context context, @Nullable String tag) {
     }
 }

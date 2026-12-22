@@ -177,7 +177,7 @@ public class SubscriptionFragment extends Fragment
 
         swipeRefreshLayout = root.findViewById(R.id.swipeRefresh);
         swipeRefreshLayout.setDistanceToTriggerSync(getResources().getInteger(R.integer.swipe_refresh_distance));
-        swipeRefreshLayout.setOnRefreshListener(() -> FeedUpdateManager.getInstance().runOnceOrAsk(requireContext()));
+        swipeRefreshLayout.setOnRefreshListener(this::refreshSubscriptions);
 
         floatingSelectMenu = root.findViewById(R.id.floatingSelectMenu);
         floatingSelectMenu.inflate(R.menu.nav_feed_action_speeddial);
@@ -236,6 +236,15 @@ public class SubscriptionFragment extends Fragment
         super.onSaveInstanceState(outState);
     }
 
+    private void refreshSubscriptions() {
+        String selectedTag = tagAdapter != null ? tagAdapter.getSelectedTag() : null;
+        if (selectedTag != null && !selectedTag.isEmpty() && !FeedPreferences.TAG_ROOT.equals(selectedTag)) {
+            FeedUpdateManager.getInstance().runOnceOrAskForTag(requireContext(), selectedTag);
+        } else {
+            FeedUpdateManager.getInstance().runOnceOrAsk(requireContext());
+        }
+    }
+
     private void refreshToolbarState() {
         int columns = prefs.getInt(PREF_NUM_COLUMNS, getDefaultNumOfColumns());
         toolbar.getMenu().findItem(COLUMN_CHECKBOX_IDS[columns - MIN_NUM_COLUMNS]).setChecked(true);
@@ -253,7 +262,7 @@ public class SubscriptionFragment extends Fragment
     public boolean onMenuItemClick(MenuItem item) {
         final int itemId = item.getItemId();
         if (itemId == R.id.refresh_item) {
-            FeedUpdateManager.getInstance().runOnceOrAsk(requireContext());
+            refreshSubscriptions();
             return true;
         } else if (itemId == R.id.subscriptions_filter) {
             new SubscriptionsFilterDialog().show(getChildFragmentManager(), "filter");

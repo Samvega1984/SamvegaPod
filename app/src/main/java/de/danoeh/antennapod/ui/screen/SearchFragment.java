@@ -345,11 +345,8 @@ public class SearchFragment extends Fragment implements EpisodeItemListAdapter.O
         if (results == null) {
             return;
         }
-        for (String downloadUrl : event.getUrls()) {
-            int pos = EpisodeDownloadEvent.indexOfItemWithDownloadUrl(results, downloadUrl);
-            if (pos >= 0) {
-                adapter.notifyItemChangedCompat(pos);
-            }
+        for (int pos : event.getMatchingIndices(results)) {
+            adapter.notifyItemChangedCompat(pos);
         }
     }
 
