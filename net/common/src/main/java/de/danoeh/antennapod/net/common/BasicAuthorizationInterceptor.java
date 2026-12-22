@@ -3,6 +3,7 @@ package de.danoeh.antennapod.net.common;
 import android.text.TextUtils;
 import android.util.Log;
 import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
 import de.danoeh.antennapod.model.download.DownloadRequest;
 import de.danoeh.antennapod.net.common.HttpCredentialEncoder;
 import de.danoeh.antennapod.net.common.UriUtil;
@@ -17,6 +18,16 @@ import okhttp3.Response;
 public class BasicAuthorizationInterceptor implements Interceptor {
     private static final String TAG = "BasicAuthInterceptor";
     private static final String HEADER_AUTHORIZATION = "Authorization";
+    private static volatile CredentialProvider credentialProvider;
+
+    public interface CredentialProvider {
+        @Nullable
+        String getCredentials(String url);
+    }
+
+    public static void setCredentialProvider(@Nullable CredentialProvider provider) {
+        credentialProvider = provider;
+    }
 
     @Override
     @NonNull
@@ -50,6 +61,12 @@ public class BasicAuthorizationInterceptor implements Interceptor {
                     && (!TextUtils.isEmpty(downloadRequest.getUsername())
                         || !TextUtils.isEmpty(downloadRequest.getPassword()))) {
                 userInfo = downloadRequest.getUsername() + ":" + downloadRequest.getPassword();
+            }
+        } else {
+            String targetUrl = response.request().url().toString();
+            userInfo = UriUtil.getURIFromRequestUrl(targetUrl).getUserInfo();
+            if (TextUtils.isEmpty(userInfo) && credentialProvider != null) {
+                userInfo = credentialProvider.getCredentials(targetUrl);
             }
         }
 

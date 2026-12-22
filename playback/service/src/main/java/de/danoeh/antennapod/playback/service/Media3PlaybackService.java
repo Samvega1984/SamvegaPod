@@ -100,6 +100,7 @@ public class Media3PlaybackService extends MediaLibraryService {
     private Disposable queueLoaderDisposable;
     private Disposable chapterArtworkDisposable;
     private int lastChapterArtworkIndex = -1;
+    private long lastSkipEndingCheckPosition = C.TIME_UNSET;
     private long lastPositionSaveTime = 0;
     private String playedMediaId = null;
     private int playbackStartPosition = -1;
@@ -264,6 +265,7 @@ public class Media3PlaybackService extends MediaLibraryService {
             @Override
             public void seekTo(long positionMs) {
                 super.seekTo(positionMs);
+                lastSkipEndingCheckPosition = positionMs;
                 EventBus.getDefault().post(
                         new PlaybackPositionEvent((int) positionMs, (int) player.getDuration()));
                 updateChapterArtwork();
@@ -400,6 +402,7 @@ public class Media3PlaybackService extends MediaLibraryService {
             }
             checkpointPlayedDuration((int) oldPosition.positionMs);
             playedDurationCountedUntil = (int) newPosition.positionMs;
+            lastSkipEndingCheckPosition = newPosition.positionMs;
             if (!PlaybackServiceInterface.isPlaying) {
                 saveCurrentPosition();
             }
@@ -463,6 +466,7 @@ public class Media3PlaybackService extends MediaLibraryService {
                 chapterArtworkDisposable.dispose();
             }
             lastChapterArtworkIndex = -1;
+            lastSkipEndingCheckPosition = C.TIME_UNSET;
             if (mediaItem == null) {
                 if (currentPlayable != null
                         && CastPlayerWrapper.hasPlaybackJustFinished(Media3PlaybackService.this)) {
@@ -532,6 +536,7 @@ public class Media3PlaybackService extends MediaLibraryService {
         if (positionObserverDisposable != null) {
             positionObserverDisposable.dispose();
         }
+        lastSkipEndingCheckPosition = player != null ? player.getCurrentPosition() : C.TIME_UNSET;
 
         positionObserverDisposable = Observable.interval(1, TimeUnit.SECONDS)
                 .observeOn(AndroidSchedulers.mainThread())
@@ -556,8 +561,12 @@ public class Media3PlaybackService extends MediaLibraryService {
                                     saveCurrentPosition();
                                     lastPositionSaveTime = currentTime;
                                 }
-                                if (SkipUtils.skipEndingIfNecessary(this, currentPlayable, position, duration, speed)) {
-                                    player.seekTo(player.getDuration());
+                                long previousPosition = lastSkipEndingCheckPosition;
+                                lastSkipEndingCheckPosition = position;
+                                if (SkipUtils.skipEndingIfNecessary(this, currentPlayable, previousPosition,
+                                        position, duration, speed)) {
+                                    lastSkipEndingCheckPosition = duration;
+                                    player.seekTo(duration);
                                 }
                             }
                             updateChapterArtwork();
@@ -569,6 +578,7 @@ public class Media3PlaybackService extends MediaLibraryService {
             positionObserverDisposable.dispose();
             positionObserverDisposable = null;
         }
+        lastSkipEndingCheckPosition = C.TIME_UNSET;
     }
 
     @OptIn(markerClass = UnstableApi.class)

@@ -5,9 +5,11 @@ import android.webkit.URLUtil;
 import de.danoeh.antennapod.model.feed.Feed;
 import de.danoeh.antennapod.model.feed.FeedMedia;
 import de.danoeh.antennapod.storage.preferences.UserPreferences;
+import org.apache.commons.io.FileUtils;
 import org.apache.commons.io.FilenameUtils;
 
 import java.io.File;
+import java.io.IOException;
 
 /**
  * Creates download requests that can be sent to the DownloadService.
@@ -34,11 +36,19 @@ public class DownloadRequestCreator {
     }
 
     public static DownloadRequestBuilder create(FeedMedia media) {
-        final boolean partiallyDownloadedFileExists =
-                media.getLocalFileUrl() != null && new File(media.getLocalFileUrl()).exists();
+        boolean partiallyDownloadedFileExists = false;
         File dest;
-        if (partiallyDownloadedFileExists) {
-            dest = new File(media.getLocalFileUrl());
+        if (media.getLocalFileUrl() != null) {
+            File existingFile = new File(media.getLocalFileUrl());
+            if (existingFile.exists() && isInCurrentDataFolder(existingFile)) {
+                partiallyDownloadedFileExists = true;
+                dest = existingFile;
+            } else {
+                if (existingFile.exists() && !media.isDownloaded()) {
+                    FileUtils.deleteQuietly(existingFile);
+                }
+                dest = new File(getMediafilePath(media), getMediafilename(media));
+            }
         } else {
             dest = new File(getMediafilePath(media), getMediafilename(media));
         }
@@ -55,6 +65,28 @@ public class DownloadRequestCreator {
 
         return new DownloadRequestBuilder(dest.toString(), media)
                 .withAuthentication(username, password);
+    }
+
+    private static boolean isInCurrentDataFolder(File file) {
+        File dataFolder = UserPreferences.getDataFolder(null);
+        if (dataFolder == null) {
+            return false;
+        }
+        try {
+            String filePath = file.getCanonicalPath();
+            String folderPath = dataFolder.getCanonicalPath();
+            if (!folderPath.endsWith(File.separator)) {
+                folderPath = folderPath + File.separator;
+            }
+            return filePath.startsWith(folderPath);
+        } catch (IOException e) {
+            String filePath = file.getAbsolutePath();
+            String folderPath = dataFolder.getAbsolutePath();
+            if (!folderPath.endsWith(File.separator)) {
+                folderPath = folderPath + File.separator;
+            }
+            return filePath.startsWith(folderPath);
+        }
     }
 
     private static File findUnusedFile(File dest) {

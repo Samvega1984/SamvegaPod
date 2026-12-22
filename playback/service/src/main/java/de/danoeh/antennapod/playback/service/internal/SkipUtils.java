@@ -44,18 +44,26 @@ public final class SkipUtils {
      * skipped given the current position, duration and playback speed.
      */
     public static boolean skipEndingIfNecessary(Context context, FeedMedia media,
-                                                long position, long duration, float speed) {
+                                                long previousPosition, long position,
+                                                long duration, float speed) {
         if (media.getItem() == null || media.getItem().getFeed() == null
                 || media.getItem().getFeed().getPreferences() == null) {
             return false;
         }
         FeedPreferences preferences = media.getItem().getFeed().getPreferences();
         int skipEnd = preferences.getFeedSkipEnding();
+        long skipEndMs = skipEnd * 1000L;
         long remainingTime = duration - position;
+        long skipThreshold = duration - skipEndMs;
+        boolean approachingSkipEnd = remainingTime > skipEndMs
+                && (remainingTime - skipEndMs) < (speed * 1000);
+        boolean crossedSkipEnd = previousPosition >= 0
+                && previousPosition < skipThreshold
+                && position >= skipThreshold;
         if (skipEnd > 0
-                && skipEnd * 1000L < duration
-                && (remainingTime - (skipEnd * 1000L) > 0)
-                && ((remainingTime - skipEnd * 1000L) < (speed * 1000))) {
+                && skipEndMs < duration
+                && position < duration
+                && (approachingSkipEnd || crossedSkipEnd)) {
             Log.d(TAG, "skipEndingIfNecessary: Skipping remaining " + (duration - position));
             EventBus.getDefault().post(
                     new MessageEvent(
