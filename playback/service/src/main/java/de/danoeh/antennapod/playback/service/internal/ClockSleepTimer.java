@@ -114,6 +114,7 @@ public class ClockSleepTimer implements SleepTimer {
 
     @Override
     public void stop() {
+        isRunning = false;
         timeLeft = 0;
         EventBus.getDefault().unregister(this);
 
@@ -148,6 +149,7 @@ public class ClockSleepTimer implements SleepTimer {
         EventBus.getDefault().post(SleepTimerUpdatedEvent.cancelled());
         updateRemainingTime(initialWaitingTime);
         EventBus.getDefault().post(SleepTimerUpdatedEvent.justEnabled(getTimeLeft()));
+        EventBus.getDefault().postSticky(SleepTimerUpdatedEvent.updated(getTimeLeft()));
     }
 
     @Override

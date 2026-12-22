@@ -6,13 +6,11 @@ import android.view.LayoutInflater;
 import android.view.View;
 import de.danoeh.antennapod.model.feed.FeedItem;
 import de.danoeh.antennapod.storage.database.DBReader;
-import de.danoeh.antennapod.storage.preferences.UserPreferences;
 import de.danoeh.antennapod.ui.common.Converter;
 import de.danoeh.antennapod.ui.echo.EchoConfig;
 import de.danoeh.antennapod.ui.echo.R;
 import de.danoeh.antennapod.ui.echo.background.StripesBackground;
 import de.danoeh.antennapod.ui.echo.databinding.SimpleEchoScreenBinding;
-import de.danoeh.antennapod.ui.episodes.PlaybackSpeedUtils;
 import io.reactivex.rxjava3.core.Observable;
 import io.reactivex.rxjava3.android.schedulers.AndroidSchedulers;
 import io.reactivex.rxjava3.disposables.Disposable;
@@ -45,7 +43,7 @@ public class QueueScreen extends EchoScreen {
         String timePerDay = Converter.getDurationStringLocalized(
                 getLocalizedResources(getEchoLanguage()), secondsPerDay * 1000, true);
         double hoursPerDay = secondsPerDay / 3600.0;
-        int nextYear = EchoConfig.RELEASE_YEAR + 1;
+        int nextYear = EchoConfig.getReleaseYear() + 1;
         if (hoursPerDay < 1.5) {
             viewBinding.aboveLabel.setText(R.string.echo_queue_title_clean);
             viewBinding.smallLabel.setText(
@@ -81,13 +79,10 @@ public class QueueScreen extends EchoScreen {
                 .subscribe(queue -> {
                     long queueSecondsLeft = 0;
                     for (FeedItem item : queue) {
-                        float playbackSpeed = 1;
-                        if (UserPreferences.timeRespectsSpeed()) {
-                            playbackSpeed = PlaybackSpeedUtils.getCurrentPlaybackSpeed(item.getMedia());
-                        }
                         if (item.getMedia() != null) {
-                            long itemTimeLeft = item.getMedia().getDuration() - item.getMedia().getPosition();
-                            queueSecondsLeft += (long) (itemTimeLeft / playbackSpeed);
+                            long itemTimeLeft = Math.max(0,
+                                    item.getMedia().getDuration() - item.getMedia().getPosition());
+                            queueSecondsLeft += itemTimeLeft;
                         }
                     }
                     queueSecondsLeft /= 1000;

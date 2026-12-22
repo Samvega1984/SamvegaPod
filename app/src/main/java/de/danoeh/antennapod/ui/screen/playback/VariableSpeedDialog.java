@@ -210,7 +210,11 @@ public class VariableSpeedDialog extends BottomSheetDialogFragment {
                 UserPreferences.setPlaybackSpeed(speed);
                 PlaybackController.bindToMedia3Service(getContext(),
                         controller -> controller.setPlaybackSpeed(speed));
-                new Handler(Looper.getMainLooper()).postDelayed(() -> dismiss(), 200);
+                new Handler(Looper.getMainLooper()).postDelayed(() -> {
+                    if (isAdded()) {
+                        dismissAllowingStateLoss();
+                    }
+                }, 200);
             });
         }
 

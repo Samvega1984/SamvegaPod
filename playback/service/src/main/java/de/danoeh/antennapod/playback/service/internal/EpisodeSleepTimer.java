@@ -39,7 +39,7 @@ public class EpisodeSleepTimer extends ClockSleepTimer {
             }
             // if we're ending this episode send the "correct" remaining time
             // this ensures that the last 10 seconds the playback volume will be reduced
-            EventBus.getDefault().post(SleepTimerUpdatedEvent.updated(new TimerValue(
+            EventBus.getDefault().postSticky(SleepTimerUpdatedEvent.updated(new TimerValue(
                     current.getDisplayValue(), currentEpisodeTimeLeft)));
 
             if (currentEpisodeTimeLeft < NOTIFICATION_THRESHOLD) {
@@ -47,7 +47,7 @@ public class EpisodeSleepTimer extends ClockSleepTimer {
             }
         } else {
             // if we have more than 1 episode left then just report the current values
-            EventBus.getDefault().post(SleepTimerUpdatedEvent.updated(current));
+            EventBus.getDefault().postSticky(SleepTimerUpdatedEvent.updated(current));
         }
     }
 
@@ -55,6 +55,9 @@ public class EpisodeSleepTimer extends ClockSleepTimer {
     public void episodeFinishedPlayback() {
         // episode has finished, decrease the number of episodes left
         updateRemainingTime(getTimeLeft().getDisplayValue() - 1);
+        if (getTimeLeft().getDisplayValue() > 0) {
+            EventBus.getDefault().postSticky(SleepTimerUpdatedEvent.updated(getTimeLeft()));
+        }
     }
 
     @Override

@@ -51,13 +51,15 @@ public class TranscriptDialogFragment extends DialogFragment
     private TranscriptAdapter adapter = null;
     private boolean doInitialScroll = true;
     private LinearLayoutManager layoutManager;
+    private long loadedMediaId = -1;
 
     @Override
     public void onResume() {
-        ViewGroup.LayoutParams params;
-        params = getDialog().getWindow().getAttributes();
-        params.width = WindowManager.LayoutParams.MATCH_PARENT;
-        getDialog().getWindow().setAttributes((WindowManager.LayoutParams) params);
+        if (getDialog() != null && getDialog().getWindow() != null) {
+            ViewGroup.LayoutParams params = getDialog().getWindow().getAttributes();
+            params.width = WindowManager.LayoutParams.MATCH_PARENT;
+            getDialog().getWindow().setAttributes((WindowManager.LayoutParams) params);
+        }
         super.onResume();
     }
 
@@ -156,7 +158,9 @@ public class TranscriptDialogFragment extends DialogFragment
 
     @Subscribe(threadMode = ThreadMode.MAIN)
     public void onPlayerStatusEvent(PlayerStatusEvent event) {
-        loadMediaInfo(false);
+        if (PlaybackPreferences.getCurrentlyPlayingFeedMediaId() != loadedMediaId) {
+            loadMediaInfo(false);
+        }
     }
 
     @Subscribe(threadMode = ThreadMode.MAIN)
@@ -169,6 +173,9 @@ public class TranscriptDialogFragment extends DialogFragment
     }
 
     private void loadMediaInfo(boolean forceRefresh) {
+        if (forceRefresh) {
+            loadedMediaId = -1;
+        }
         if (disposable != null) {
             disposable.dispose();
         }
@@ -196,6 +203,7 @@ public class TranscriptDialogFragment extends DialogFragment
             return;
         }
         this.media = media;
+        loadedMediaId = media.getId();
 
         if (!media.hasTranscript()) {
             dismiss();
@@ -208,7 +216,7 @@ public class TranscriptDialogFragment extends DialogFragment
     }
 
     public void scrollToPosition(int pos) {
-        if (pos <= 0) {
+        if (pos < 0 || getContext() == null) {
             return;
         }
         if (!viewBinding.followAudioCheckbox.isChecked() && !doInitialScroll) {
@@ -216,13 +224,14 @@ public class TranscriptDialogFragment extends DialogFragment
         }
         doInitialScroll = false;
 
+        int targetPos = Math.max(0, pos - 1);
         boolean quickScroll = Math.abs(layoutManager.findFirstVisibleItemPosition() - pos) > 5;
-        if (layoutManager.findFirstVisibleItemPosition() < pos - 1
+        if (layoutManager.findFirstVisibleItemPosition() < targetPos
                 && !viewBinding.transcriptList.canScrollVertically(1)) {
             return;
         }
         if (quickScroll) {
-            viewBinding.transcriptList.scrollToPosition(pos - 1);
+            viewBinding.transcriptList.scrollToPosition(targetPos);
             // Additionally, smooth scroll, so that currently active segment is on top of screen
         }
         LinearSmoothScroller smoothScroller = new LinearSmoothScroller(getContext()) {
@@ -235,7 +244,7 @@ public class TranscriptDialogFragment extends DialogFragment
                 return (quickScroll ? 200 : 1000) / (float) displayMetrics.densityDpi;
             }
         };
-        smoothScroller.setTargetPosition(pos - 1);
+        smoothScroller.setTargetPosition(targetPos);
         layoutManager.startSmoothScroll(smoothScroller);
     }
 

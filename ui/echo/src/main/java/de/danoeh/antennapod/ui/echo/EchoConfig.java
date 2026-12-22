@@ -3,7 +3,9 @@ package de.danoeh.antennapod.ui.echo;
 import java.util.Calendar;
 
 public class EchoConfig {
-    public static final int RELEASE_YEAR = 2026;
+    public static int getReleaseYear() {
+        return Calendar.getInstance().get(Calendar.YEAR);
+    }
 
     public static long jan1() {
         Calendar date = Calendar.getInstance();
@@ -13,13 +15,13 @@ public class EchoConfig {
         date.set(Calendar.MILLISECOND, 0);
         date.set(Calendar.DAY_OF_MONTH, 1);
         date.set(Calendar.MONTH, 0);
-        date.set(Calendar.YEAR, RELEASE_YEAR);
+        date.set(Calendar.YEAR, getReleaseYear());
         return date.getTimeInMillis();
     }
 
     public static boolean isCurrentlyVisible() {
-        return Calendar.getInstance().get(Calendar.YEAR) == RELEASE_YEAR
-                && Calendar.getInstance().get(Calendar.MONTH) == Calendar.DECEMBER
-                && Calendar.getInstance().get(Calendar.DAY_OF_MONTH) >= 10;
+        Calendar now = Calendar.getInstance();
+        return now.get(Calendar.MONTH) == Calendar.DECEMBER
+                && now.get(Calendar.DAY_OF_MONTH) >= 10;
     }
 }

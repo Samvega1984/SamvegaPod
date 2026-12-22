@@ -227,7 +227,8 @@ public class SleepTimerDialog extends BottomSheetDialogFragment {
             });
         });
         viewBinding.setSleeptimerButton.setOnClickListener(v -> {
-            if (!PlaybackServiceInterface.isPlaying) {
+            if (!PlaybackServiceInterface.isPlaying
+                    && PlaybackPreferences.getCurrentlyPlayingFeedMediaId() == PlaybackPreferences.NO_MEDIA_PLAYING) {
                 Snackbar.make(viewBinding.getRoot(), R.string.no_media_playing_label, Snackbar.LENGTH_LONG).show();
                 return;
             }
@@ -277,7 +278,7 @@ public class SleepTimerDialog extends BottomSheetDialogFragment {
 
     private long getSelectedSleepTime() throws NumberFormatException {
         long time = Long.parseLong(viewBinding.timeEditText.getText().toString());
-        if (time == 0) {
+        if (time <= 0) {
             throw new NumberFormatException("Timer must not be zero");
         }
         return time;
@@ -332,8 +333,8 @@ public class SleepTimerDialog extends BottomSheetDialogFragment {
                 }
             } else {
                 // for time sleep timers check if the selected value exceeds the remaining play time in the episode
-                final int remaining = currentMedia != null
-                        ? currentMedia.getDuration() - currentMedia.getPosition()
+                final int remaining = (currentMedia != null && currentMedia.getDuration() > 0)
+                        ? Math.max(0, currentMedia.getDuration() - currentMedia.getPosition())
                         : Integer.MAX_VALUE;
                 final long timer = TimeUnit.MINUTES.toMillis(selectedSleepTime);
                 if ((timer > remaining) && !UserPreferences.isFollowQueue()) {

@@ -5,6 +5,7 @@ import android.content.ContextWrapper;
 import android.hardware.Sensor;
 import android.hardware.SensorManager;
 import de.danoeh.antennapod.event.playback.PlaybackPositionEvent;
+import de.danoeh.antennapod.event.playback.SleepTimerUpdatedEvent;
 import de.danoeh.antennapod.storage.preferences.SleepTimerPreferences;
 import org.greenrobot.eventbus.EventBus;
 import org.junit.After;
@@ -19,6 +20,8 @@ import org.robolectric.shadows.ShadowSensorManager;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertTrue;
 
 @RunWith(RobolectricTestRunner.class)
 public class ClockSleepTimerTest {
@@ -43,6 +46,7 @@ public class ClockSleepTimerTest {
         if (EventBus.getDefault().isRegistered(timer)) {
             EventBus.getDefault().unregister(timer);
         }
+        EventBus.getDefault().removeStickyEvent(SleepTimerUpdatedEvent.class);
     }
 
     @Test
@@ -115,6 +119,21 @@ public class ClockSleepTimerTest {
 
         timer.updateRemainingTime(10 * 60 * 1000L);
         assertEquals(0, shadowSensorManager.getListeners().size());
+    }
+
+    @Test
+    public void stopMarksInactiveAndResetUpdatesStickyEvent() {
+        timer.start(10 * 60 * 1000L);
+        assertTrue(timer.isActive());
+
+        timer.updateRemainingTime(3 * 60 * 1000L);
+        timer.reset();
+        SleepTimerUpdatedEvent sticky = EventBus.getDefault().getStickyEvent(SleepTimerUpdatedEvent.class);
+        assertNotNull(sticky);
+        assertEquals(10 * 60 * 1000L, sticky.getMillisTimeLeft());
+
+        timer.stop();
+        assertFalse(timer.isActive());
     }
 
     private static class CountingClockSleepTimer extends ClockSleepTimer {

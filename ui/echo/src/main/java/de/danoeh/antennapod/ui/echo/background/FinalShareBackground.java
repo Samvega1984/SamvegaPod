@@ -33,7 +33,7 @@ public class FinalShareBackground extends BubbleBackground {
         this.logo = AppCompatResources.getDrawable(context, R.drawable.echo);
         this.favoritePodNames = favoritePodNames;
         this.favoritePodImages = favoritePodImages;
-        this.year = String.valueOf(EchoConfig.RELEASE_YEAR);
+        this.year = String.valueOf(EchoConfig.getReleaseYear());
         typefaceNormal = ResourcesCompat.getFont(context, R.font.sarabun_regular);
         typefaceBold = ResourcesCompat.getFont(context, R.font.sarabun_semi_bold);
         paintTextMain = new Paint();

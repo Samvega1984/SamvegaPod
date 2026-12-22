@@ -1196,6 +1196,7 @@ public class Media3PlaybackService extends MediaLibraryService {
         if (sleepTimer != null && sleepTimer.isActive()) {
             long currentLeft = sleepTimer.getTimeLeft().getDisplayValue();
             sleepTimer.updateRemainingTime(currentLeft + additionalTime);
+            EventBus.getDefault().postSticky(SleepTimerUpdatedEvent.updated(sleepTimer.getTimeLeft()));
         }
     }
 

@@ -79,7 +79,7 @@ public class FinalShareScreen extends EchoScreen {
             new ShareCompat.IntentBuilder(context)
                     .setType("image/png")
                     .addStream(fileUri)
-                    .setText(context.getString(R.string.echo_share, EchoConfig.RELEASE_YEAR))
+                    .setText(context.getString(R.string.echo_share, EchoConfig.getReleaseYear()))
                     .setChooserTitle(R.string.share_file_label)
                     .startChooser();
         } catch (Exception e) {

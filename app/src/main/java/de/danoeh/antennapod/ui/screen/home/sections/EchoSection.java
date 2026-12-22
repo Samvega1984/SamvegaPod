@@ -31,7 +31,7 @@ public class EchoSection extends Fragment {
     public View onCreateView(@NonNull LayoutInflater inflater,
                              @Nullable ViewGroup container, @Nullable Bundle savedInstanceState) {
         viewBinding = HomeSectionEchoBinding.inflate(inflater);
-        viewBinding.titleLabel.setText(getString(R.string.antennapod_echo_year, EchoConfig.RELEASE_YEAR));
+        viewBinding.titleLabel.setText(getString(R.string.antennapod_echo_year, EchoConfig.getReleaseYear()));
         viewBinding.echoButton.setOnClickListener(v -> startActivity(new Intent(getContext(), EchoActivity.class)));
         viewBinding.closeButton.setOnClickListener(v -> hideThisYear());
         updateVisibility();
@@ -65,7 +65,7 @@ public class EchoSection extends Fragment {
 
     void hideThisYear() {
         getContext().getSharedPreferences(HomeFragment.PREF_NAME, Context.MODE_PRIVATE)
-                .edit().putInt(HomeFragment.PREF_HIDE_ECHO, EchoConfig.RELEASE_YEAR).apply();
+                .edit().putInt(HomeFragment.PREF_HIDE_ECHO, EchoConfig.getReleaseYear()).apply();
         if (isVisible()) {
             ((MainActivity) getActivity()).loadFragment(HomeFragment.TAG, null);
         }

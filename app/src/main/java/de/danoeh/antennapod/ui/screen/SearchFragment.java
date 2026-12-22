@@ -239,6 +239,7 @@ public class SearchFragment extends Fragment implements EpisodeItemListAdapter.O
     @Override
     public void onDestroyView() {
         super.onDestroyView();
+        automaticSearchDebouncer.removeCallbacksAndMessages(null);
         EventBus.getDefault().unregister(this);
         adapter.endSelectMode();
     }
@@ -408,6 +409,9 @@ public class SearchFragment extends Fragment implements EpisodeItemListAdapter.O
     }
 
     private void search() {
+        if (!isAdded() || searchView == null) {
+            return;
+        }
         if (disposableFeeds != null) {
             disposableFeeds.dispose();
         }
@@ -439,6 +443,10 @@ public class SearchFragment extends Fragment implements EpisodeItemListAdapter.O
 
         String query = searchView.getQuery().toString();
         if (query.isEmpty()) {
+            results = Collections.emptyList();
+            adapter.updateItems(Collections.emptyList());
+            adapterFeeds.updateData(Collections.emptyList());
+            progressBar.setVisibility(View.GONE);
             emptyViewHandler.setTitle(R.string.type_to_search);
             return;
         }

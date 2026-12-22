@@ -16,7 +16,7 @@ public class IntroScreen extends EchoScreen {
         viewBinding = SimpleEchoScreenBinding.inflate(layoutInflater);
         viewBinding.echoLogo.setVisibility(View.VISIBLE);
         viewBinding.aboveLabel.setText(R.string.echo_intro_your_year);
-        viewBinding.largeLabel.setText(String.format(getEchoLanguage(), "%d", EchoConfig.RELEASE_YEAR));
+        viewBinding.largeLabel.setText(String.format(getEchoLanguage(), "%d", EchoConfig.getReleaseYear()));
         viewBinding.belowLabel.setText(R.string.echo_intro_in_podcasts);
         viewBinding.smallLabel.setText(R.string.echo_intro_locally);
         viewBinding.backgroundImage.setImageDrawable(new BubbleBackground(context));

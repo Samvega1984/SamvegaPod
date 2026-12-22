@@ -23,6 +23,7 @@ import java.util.List;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 
 @RunWith(RobolectricTestRunner.class)
@@ -86,6 +87,9 @@ public class EpisodeSleepTimerTest {
         assertFalse(events.get(0).isOver());
         assertEquals(5_000, events.get(0).getMillisTimeLeft());
         assertEquals(1, shadowSensorManager.getListeners().size());
+        SleepTimerUpdatedEvent sticky = EventBus.getDefault().getStickyEvent(SleepTimerUpdatedEvent.class);
+        assertNotNull(sticky);
+        assertEquals(5_000, sticky.getMillisTimeLeft());
     }
 
     @Test
@@ -115,5 +119,8 @@ public class EpisodeSleepTimerTest {
         assertTrue(shouldContinue);
         assertTrue(timer.isActive());
         assertTrue(EventBus.getDefault().isRegistered(timer));
+        SleepTimerUpdatedEvent sticky = EventBus.getDefault().getStickyEvent(SleepTimerUpdatedEvent.class);
+        assertNotNull(sticky);
+        assertEquals(1, sticky.getDisplayTimeLeft());
     }
 }
