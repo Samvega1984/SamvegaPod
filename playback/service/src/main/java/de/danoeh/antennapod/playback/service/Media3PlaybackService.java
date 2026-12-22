@@ -90,6 +90,7 @@ import java.util.concurrent.TimeUnit;
 public class Media3PlaybackService extends MediaLibraryService {
     private static final String TAG = "M3PlaybackService";
     private static final long POSITION_SAVE_INTERVAL_MS = 5000;
+    private static volatile Media3PlaybackService activeInstance = null;
     private ExoPlayer exoPlayer;
     private Player player;
     private MediaLibrarySession mediaSession;
@@ -102,6 +103,7 @@ public class Media3PlaybackService extends MediaLibraryService {
     private Disposable chapterArtworkDisposable;
     private int lastChapterArtworkIndex = -1;
     private long lastSkipEndingCheckPosition = C.TIME_UNSET;
+    private boolean rewindAfterPausePending = false;
     private long lastPositionSaveTime = 0;
     private String playedMediaId = null;
     private int playbackStartPosition = -1;
@@ -172,7 +174,8 @@ public class Media3PlaybackService extends MediaLibraryService {
                     return;
                 }
 
-                if (currentPlayable != null && !getPlayWhenReady()) {
+                if (currentPlayable != null && !getPlayWhenReady() && rewindAfterPausePending) {
+                    rewindAfterPausePending = false;
                     long savedPosition = getCurrentPosition();
                     long startPosition = RewindAfterPauseUtils.calculatePositionWithRewind(
                             (int) savedPosition, currentPlayable.getLastPlayedTimeStatistics());
@@ -270,16 +273,59 @@ public class Media3PlaybackService extends MediaLibraryService {
                 EventBus.getDefault().post(
                         new PlaybackPositionEvent((int) positionMs, (int) player.getDuration()));
                 updateChapterArtwork();
+                if (currentPlayable != null) {
+                    updateWidget(positionMs);
+                }
             }
         };
         player.addListener(playerListener);
         mediaSession = new MediaLibraryService.MediaLibrarySession.Builder(this, player, sessionCallback)
                 .setSessionActivity(new MainActivityStarter(this).withOpenPlayer().getPendingIntent())
                 .build();
+        activeInstance = this;
         if (isCasting()) {
             keepServiceRunningWhileCasting();
             loadCurrentMediaWhileCasting();
         }
+    }
+
+    static Media3PlaybackService getActiveInstance() {
+        return activeInstance;
+    }
+
+    boolean handleWidgetMediaButton(int keyCode) {
+        if (player == null || currentPlayable == null) {
+            return false;
+        }
+        if (keyCode == KeyEvent.KEYCODE_MEDIA_REWIND) {
+            player.seekBack();
+            return true;
+        } else if (keyCode == KeyEvent.KEYCODE_MEDIA_FAST_FORWARD) {
+            player.seekForward();
+            return true;
+        } else if (keyCode == KeyEvent.KEYCODE_MEDIA_NEXT) {
+            player.seekToNextMediaItem();
+            return true;
+        }
+        return false;
+    }
+
+    private void updateWidget() {
+        updateWidget(player != null ? player.getContentPosition() : FeedMedia.INVALID_TIME);
+    }
+
+    private void updateWidget(long positionMs) {
+        WidgetUpdater.WidgetState widgetState;
+        if (currentPlayable != null && player != null) {
+            widgetState = new WidgetUpdater.WidgetState(currentPlayable,
+                    PlaybackServiceInterface.isPlaying ? PlayerStatus.PLAYING : PlayerStatus.PAUSED,
+                    (int) positionMs, (int) player.getDuration(),
+                    player.getPlaybackParameters().speed);
+        } else {
+            widgetState = new WidgetUpdater.WidgetState(PlayerStatus.STOPPED);
+        }
+        Schedulers.io().scheduleDirect(() ->
+                WidgetUpdater.updateWidget(Media3PlaybackService.this, widgetState));
     }
 
     @UnstableApi
@@ -354,18 +400,22 @@ public class Media3PlaybackService extends MediaLibraryService {
     @UnstableApi
     private final Player.Listener playerListener = new Player.Listener() {
         private boolean wasTemporarilySuspended = false;
+        private long transientSuppressionStartTime = 0;
 
         @Override
         public void onPlaybackSuppressionReasonChanged(int playbackSuppressionReason) {
             if (playbackSuppressionReason
                     == Player.PLAYBACK_SUPPRESSION_REASON_TRANSIENT_AUDIO_FOCUS_LOSS) {
-                wasTemporarilySuspended = true;
+                if (player.getPlayWhenReady()) {
+                    wasTemporarilySuspended = true;
+                    transientSuppressionStartTime = System.currentTimeMillis();
+                }
             } else if (playbackSuppressionReason == Player.PLAYBACK_SUPPRESSION_REASON_NONE
-                    && wasTemporarilySuspended && currentPlayable != null) {
+                    && wasTemporarilySuspended && currentPlayable != null && player.getPlayWhenReady()) {
                 wasTemporarilySuspended = false;
                 long savedPosition = player.getCurrentPosition();
                 long startPosition = RewindAfterPauseUtils.calculatePositionWithRewind(
-                        (int) savedPosition, currentPlayable.getLastPlayedTimeStatistics());
+                        (int) savedPosition, transientSuppressionStartTime);
                 if (startPosition != savedPosition) {
                     player.seekTo(startPosition);
                 }
@@ -423,22 +473,19 @@ public class Media3PlaybackService extends MediaLibraryService {
                 saveCurrentPosition();
             }
             if (PlaybackServiceInterface.isPlaying) {
+                rewindAfterPausePending = false;
                 lastPositionSaveTime = System.currentTimeMillis();
                 setupPositionObserver();
             } else {
                 cancelPositionObserver();
                 saveCurrentPosition();
                 if (currentPlayable != null) {
+                    rewindAfterPausePending = true;
                     SynchronizationQueue.getInstance().enqueueEpisodePlayed(currentPlayable,
                             playbackStartPosition, false);
                 }
             }
-            WidgetUpdater.WidgetState widgetState = new WidgetUpdater.WidgetState(currentPlayable,
-                    PlaybackServiceInterface.isPlaying ? PlayerStatus.PLAYING : PlayerStatus.PAUSED,
-                    (int) player.getContentPosition(), (int) player.getDuration(),
-                    player.getPlaybackParameters().speed);
-            Schedulers.io().scheduleDirect(() ->
-                    WidgetUpdater.updateWidget(Media3PlaybackService.this, widgetState));
+            updateWidget();
             updatePlaybackPreferences();
 
             // Auto-enable sleep timer when playback starts
@@ -474,6 +521,7 @@ public class Media3PlaybackService extends MediaLibraryService {
                     handlePlaybackEnded();
                 } else {
                     currentPlayable = null;
+                    updateWidget();
                 }
             } else {
                 ensureCurrentMediaLoaded();
@@ -498,6 +546,7 @@ public class Media3PlaybackService extends MediaLibraryService {
     @UnstableApi
     @Override
     public void onDestroy() {
+        activeInstance = null;
         PlaybackServiceInterface.isPlaying = false;
         cancelPositionObserver();
         if (sleepTimer != null) {
@@ -671,6 +720,7 @@ public class Media3PlaybackService extends MediaLibraryService {
     @OptIn(markerClass = UnstableApi.class)
     private void switchToPlayable(FeedMedia media) {
         currentPlayable = media;
+        rewindAfterPausePending = false;
         playbackStartPosition = Math.max(currentPlayable.getPosition(), 0);
         playedDurationCountedUntil = playbackStartPosition;
 
@@ -904,6 +954,7 @@ public class Media3PlaybackService extends MediaLibraryService {
                 player.stop();
                 player.clearMediaItems();
                 PlaybackPreferences.writeNoMediaPlaying();
+                updateWidget();
                 EventBus.getDefault().post(
                         new PlaybackServiceEvent(PlaybackServiceEvent.Action.SERVICE_SHUT_DOWN));
                 EventBus.getDefault().post(new PlayerStatusEvent());
@@ -966,6 +1017,7 @@ public class Media3PlaybackService extends MediaLibraryService {
                             player.stop();
                             player.clearMediaItems();
                             PlaybackPreferences.writeNoMediaPlaying();
+                            updateWidget();
                             EventBus.getDefault().post(new PlayerStatusEvent());
                             EventBus.getDefault().post(
                                     new PlaybackServiceEvent(PlaybackServiceEvent.Action.SERVICE_SHUT_DOWN));
@@ -1114,6 +1166,7 @@ public class Media3PlaybackService extends MediaLibraryService {
             player.clearMediaItems();
             currentPlayable = null;
             PlaybackPreferences.writeNoMediaPlaying();
+            updateWidget();
             EventBus.getDefault().post(new PlayerStatusEvent());
         }
     }
