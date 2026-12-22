@@ -45,6 +45,7 @@ dependencies {
     implementation libs.rxjava
     implementation libs.eventbus
     implementation libs.glide
+    implementation libs.okhttp
     implementation libs.commons.lang3
 
     testImplementation project(':net:download:service-interface')

@@ -19,6 +19,10 @@ public abstract class NetworkUtils {
         NetworkUtils.context = context;
     }
 
+    public static boolean isInitialized() {
+        return context != null;
+    }
+
     public static boolean isAutoDownloadAllowed() {
         ConnectivityManager cm = (ConnectivityManager) context.getSystemService(Context.CONNECTIVITY_SERVICE);
         NetworkInfo networkInfo = cm.getActiveNetworkInfo();
@@ -63,6 +67,9 @@ public abstract class NetworkUtils {
     }
 
     public static boolean isNetworkRestricted() {
+        if (context == null) {
+            return false;
+        }
         return isNetworkMetered() || isNetworkCellular();
     }
 

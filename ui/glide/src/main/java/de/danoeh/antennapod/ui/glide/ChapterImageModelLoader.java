@@ -94,11 +94,12 @@ public final class ChapterImageModelLoader implements ModelLoader<EmbeddedChapte
                     httpReq.header("Range", "bytes=" + image.getPosition()
                             + "-" + (image.getPosition() + image.getLength()));
                     httpReq.url(image.getMedia().getStreamUrl());
-                    Response response = AntennapodHttpClient.getHttpClient().newCall(httpReq.build()).execute();
-                    if (!response.isSuccessful() || response.body() == null) {
-                        throw new IOException("Invalid response: " + response.code() + " " + response.message());
+                    try (Response response = AntennapodHttpClient.getHttpClient().newCall(httpReq.build()).execute()) {
+                        if (!response.isSuccessful() || response.body() == null) {
+                            throw new IOException("Invalid response: " + response.code() + " " + response.message());
+                        }
+                        callback.onDataReady(ByteBuffer.wrap(response.body().bytes()));
                     }
-                    callback.onDataReady(ByteBuffer.wrap(response.body().bytes()));
                 }
             } catch (IOException e) {
                 callback.onLoadFailed(e);

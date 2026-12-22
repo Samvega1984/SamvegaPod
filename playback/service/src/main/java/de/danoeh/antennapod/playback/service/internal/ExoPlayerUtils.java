@@ -2,7 +2,10 @@ package de.danoeh.antennapod.playback.service.internal;
 
 import android.content.Context;
 import android.net.Uri;
+import android.text.TextUtils;
+import android.util.Log;
 import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
 import androidx.annotation.OptIn;
 import androidx.media3.common.AudioAttributes;
 import androidx.media3.common.C;
@@ -11,14 +14,14 @@ import androidx.media3.common.PlaybackException;
 import androidx.media3.common.util.UnstableApi;
 import androidx.media3.database.StandaloneDatabaseProvider;
 import androidx.media3.datasource.DataSource;
+import androidx.media3.datasource.DataSourceInputStream;
+import androidx.media3.datasource.DataSpec;
 import androidx.media3.datasource.DefaultDataSource;
 import androidx.media3.datasource.DefaultHttpDataSource;
 import androidx.media3.datasource.HttpDataSource;
-import androidx.media3.datasource.ResolvingDataSource;
 import androidx.media3.datasource.cache.CacheDataSource;
 import androidx.media3.datasource.cache.LeastRecentlyUsedCacheEvictor;
 import androidx.media3.datasource.cache.SimpleCache;
-import de.danoeh.antennapod.net.common.RedirectChecker;
 import androidx.media3.exoplayer.DefaultLoadControl;
 import androidx.media3.exoplayer.ExoPlayer;
 import androidx.media3.exoplayer.SeekParameters;
@@ -28,20 +31,36 @@ import androidx.media3.exoplayer.source.MediaSource;
 import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy;
 import androidx.media3.extractor.DefaultExtractorsFactory;
 import androidx.media3.extractor.mp3.Mp3Extractor;
+import de.danoeh.antennapod.model.download.ProxyConfig;
+import de.danoeh.antennapod.net.common.AntennapodHttpClient;
 import de.danoeh.antennapod.net.common.NetworkUtils;
 import de.danoeh.antennapod.net.common.UserAgentInterceptor;
 import de.danoeh.antennapod.playback.base.MediaItemAdapter;
 import de.danoeh.antennapod.playback.service.R;
 import de.danoeh.antennapod.storage.preferences.UserPreferences;
+import de.danoeh.antennapod.ui.chapters.ChapterUtils;
+import okhttp3.OkHttpClient;
+import okhttp3.Protocol;
 
 import java.io.File;
+import java.io.IOException;
+import java.io.InputStream;
+import java.net.Proxy;
 import java.util.Collections;
+import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 
 @OptIn(markerClass = UnstableApi.class)
 public class ExoPlayerUtils {
+    private static final String TAG = "ExoPlayerUtils";
     private static volatile SimpleCache simpleCache;
+
+    static boolean isProxyEnabled(@Nullable ProxyConfig proxyConfig) {
+        return proxyConfig != null
+                && proxyConfig.type != Proxy.Type.DIRECT
+                && !TextUtils.isEmpty(proxyConfig.host);
+    }
 
     @OptIn(markerClass = UnstableApi.class)
     public static ExoPlayer buildPlayer(Context context) {
@@ -50,6 +69,8 @@ public class ExoPlayerUtils {
                     new LeastRecentlyUsedCacheEvictor(100 * 1024 * 1024),
                     new StandaloneDatabaseProvider(context));
         }
+        ApMediaSourceFactory mediaSourceFactory = new ApMediaSourceFactory(context, simpleCache);
+        ChapterUtils.setCachedStreamOpener(mediaSourceFactory.createCachedStreamOpener());
         return new ExoPlayer.Builder(context)
                 .setLoadControl(new DefaultLoadControl.Builder()
                         .setBufferDurationsMs(
@@ -63,13 +84,14 @@ public class ExoPlayerUtils {
                         .setUsage(C.USAGE_MEDIA)
                         .setContentType(C.AUDIO_CONTENT_TYPE_SPEECH)
                         .build(), true)
-                .setMediaSourceFactory(new ApMediaSourceFactory(context, simpleCache))
+                .setMediaSourceFactory(mediaSourceFactory)
                 .setSeekParameters(SeekParameters.EXACT)
                 .setHandleAudioBecomingNoisy(UserPreferences.isPauseOnHeadsetDisconnect())
                 .build();
     }
 
     public static void releaseCache() {
+        ChapterUtils.setCachedStreamOpener(null);
         if (simpleCache != null) {
             simpleCache.release();
             simpleCache = null;
@@ -108,6 +130,10 @@ public class ExoPlayerUtils {
         private final Context context;
         private final SimpleCache simpleCache;
         private final ConcurrentHashMap<String, String> redirectCache = new ConcurrentHashMap<>();
+        private final ConcurrentHashMap<String, ConsistentRangeHttpDataSource.StreamVersion> versionCache =
+                new ConcurrentHashMap<>();
+        private OkHttpClient proxyHttpClient;
+        private ProxyConfig cachedProxyConfig;
 
         public ApMediaSourceFactory(Context context, SimpleCache simpleCache) {
             super();
@@ -148,43 +174,101 @@ public class ExoPlayerUtils {
         }
 
         private DataSource.Factory buildDataSourceFactory(MediaItem mediaItem) {
-            DefaultHttpDataSource.Factory httpDataSourceFactory =
-                    new DefaultHttpDataSource.Factory();
-            httpDataSourceFactory.setUserAgent(UserAgentInterceptor.USER_AGENT);
-            httpDataSourceFactory.setAllowCrossProtocolRedirects(true);
-            httpDataSourceFactory.setKeepPostFor302Redirects(true);
             String authHeader = mediaItem.requestMetadata.extras != null
                     ? mediaItem.requestMetadata.extras.getString(
                             MediaItemAdapter.KEY_AUTHORIZATION_HEADER)
                     : null;
-            if (authHeader != null) {
-                httpDataSourceFactory.setDefaultRequestProperties(
-                        Collections.singletonMap("Authorization", authHeader));
-            }
-            DataSource.Factory dataSourceFactory = new DefaultDataSource.Factory(context, httpDataSourceFactory);
-            DataSource.Factory resolvingFactory = new ResolvingDataSource.Factory(dataSourceFactory, dataSpec -> {
-                String originalUrl = dataSpec.uri.toString();
-                if (!originalUrl.startsWith("http")) {
-                    return dataSpec;
-                }
-                String resolvedUrl = redirectCache.get(originalUrl);
-                if (resolvedUrl == null) {
-                    resolvedUrl = RedirectChecker.getFinalUrl(originalUrl);
-                    redirectCache.putIfAbsent(originalUrl, resolvedUrl);
-                }
-                if (resolvedUrl.equals(originalUrl)) {
-                    return dataSpec;
-                }
-                return dataSpec.withUri(Uri.parse(resolvedUrl));
-            });
+            DataSource.Factory upstreamFactory = buildUpstreamDataSourceFactory(authHeader);
             String uri = mediaItem.localConfiguration != null
                     ? mediaItem.localConfiguration.uri.toString() : "";
             if (uri.startsWith("http")) {
                 return new CacheDataSource.Factory()
                         .setCache(simpleCache)
-                        .setUpstreamDataSourceFactory(resolvingFactory);
+                        .setUpstreamDataSourceFactory(upstreamFactory);
             }
-            return resolvingFactory;
+            return upstreamFactory;
+        }
+
+        private DataSource.Factory buildUpstreamDataSourceFactory(@Nullable String authHeader) {
+            ProxyConfig proxyConfig = UserPreferences.getProxyConfig();
+            HttpDataSource.Factory httpDataSourceFactory;
+            if (isProxyEnabled(proxyConfig)) {
+                httpDataSourceFactory = new ProxyOkHttpDataSource.Factory(getProxyHttpClient(proxyConfig))
+                        .setUserAgent(UserAgentInterceptor.USER_AGENT);
+            } else {
+                httpDataSourceFactory = new DefaultHttpDataSource.Factory()
+                        .setUserAgent(UserAgentInterceptor.USER_AGENT)
+                        .setAllowCrossProtocolRedirects(true)
+                        .setKeepPostFor302Redirects(true);
+            }
+            if (authHeader != null) {
+                httpDataSourceFactory.setDefaultRequestProperties(
+                        Collections.singletonMap("Authorization", authHeader));
+            }
+            HttpDataSource.Factory consistentHttpFactory = new ConsistentRangeHttpDataSource.Factory(
+                    httpDataSourceFactory,
+                    redirectCache,
+                    versionCache,
+                    cacheKey -> {
+                        try {
+                            simpleCache.removeResource(cacheKey);
+                        } catch (Exception e) {
+                            Log.w(TAG, "Failed to evict stale cache entry: " + cacheKey, e);
+                        }
+                    });
+            return new DefaultDataSource.Factory(context, consistentHttpFactory);
+        }
+
+        private synchronized OkHttpClient getProxyHttpClient(ProxyConfig proxyConfig) {
+            if (proxyHttpClient == null || !proxyConfigEquals(cachedProxyConfig, proxyConfig)) {
+                proxyHttpClient = AntennapodHttpClient.newBuilder()
+                        .protocols(Collections.singletonList(Protocol.HTTP_1_1))
+                        .cache(null)
+                        .build();
+                cachedProxyConfig = proxyConfig;
+            }
+            return proxyHttpClient;
+        }
+
+        private static boolean proxyConfigEquals(@Nullable ProxyConfig a, @Nullable ProxyConfig b) {
+            if (a == b) {
+                return true;
+            }
+            if (a == null || b == null) {
+                return false;
+            }
+            return a.type == b.type
+                    && a.port == b.port
+                    && Objects.equals(a.host, b.host)
+                    && Objects.equals(a.username, b.username)
+                    && Objects.equals(a.password, b.password);
+        }
+
+        ChapterUtils.CachedStreamOpener createCachedStreamOpener() {
+            return new ChapterUtils.CachedStreamOpener() {
+                @Override
+                public InputStream open(String url) throws IOException {
+                    CacheDataSource.Factory factory = new CacheDataSource.Factory().setCache(simpleCache);
+                    if (NetworkUtils.isInitialized() && !NetworkUtils.isStreamingAllowed()) {
+                        factory.setUpstreamDataSourceFactory(null).setCacheWriteDataSinkFactory(null);
+                    } else {
+                        factory.setUpstreamDataSourceFactory(buildUpstreamDataSourceFactory(null));
+                    }
+                    DataSourceInputStream stream = new DataSourceInputStream(
+                            factory.createDataSource(), new DataSpec(Uri.parse(url)));
+                    stream.open();
+                    return stream;
+                }
+
+                @Override
+                public boolean isCached(String url) {
+                    try {
+                        return simpleCache.getCachedLength(url, 0, 1) > 0;
+                    } catch (Exception e) {
+                        return false;
+                    }
+                }
+            };
         }
 
         @NonNull

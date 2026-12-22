@@ -5,13 +5,15 @@ import android.content.Context;
 import android.net.Uri;
 import android.text.TextUtils;
 import android.util.Log;
-import android.util.Pair;
+import android.util.LruCache;
 import android.webkit.URLUtil;
 
 import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
 import de.danoeh.antennapod.model.feed.Chapter;
 import de.danoeh.antennapod.model.feed.FeedMedia;
 import de.danoeh.antennapod.net.common.AntennapodHttpClient;
+import de.danoeh.antennapod.net.common.NetworkUtils;
 import de.danoeh.antennapod.parser.media.MediaFormatDetector;
 import de.danoeh.antennapod.storage.database.DBReader;
 import de.danoeh.antennapod.parser.feed.PodcastIndexChapterParser;
@@ -45,9 +47,22 @@ import java.util.Locale;
 public class ChapterUtils {
 
     private static final String TAG = "ChapterUtils";
-    private static volatile Pair<Object, List<Chapter>> cachedChapters = null;
+    private static final int CHAPTER_CACHE_SIZE = 32;
+    private static final LruCache<Object, List<Chapter>> cachedChapters = new LruCache<>(CHAPTER_CACHE_SIZE);
+    private static volatile CachedStreamOpener cachedStreamOpener;
+
+    public interface CachedStreamOpener {
+        @Nullable
+        InputStream open(String url) throws IOException;
+
+        boolean isCached(String url);
+    }
 
     private ChapterUtils() {
+    }
+
+    public static void setCachedStreamOpener(@Nullable CachedStreamOpener opener) {
+        cachedStreamOpener = opener;
     }
 
     /**
@@ -55,11 +70,10 @@ public class ChapterUtils {
      * Returns null if the chapters still need to be loaded using loadChapters.
      */
     public static List<Chapter> getCachedChapters(FeedMedia playable) {
-        Pair<Object, List<Chapter>> cached = cachedChapters;
-        if (cached == null || playable.getItem() == null || !cached.first.equals(getChaptersCacheKey(playable))) {
+        if (playable.getItem() == null) {
             return null;
         }
-        return cached.second;
+        return cachedChapters.get(getChaptersCacheKey(playable));
     }
 
     /**
@@ -95,13 +109,30 @@ public class ChapterUtils {
             }
 
             List<Chapter> chaptersFromMediaFile = null;
-            try {
-                chaptersFromMediaFile = ChapterUtils.loadChaptersFromMediaFile(playable, context);
-            } catch (InterruptedIOException e) {
-                throw e;
-            } catch (IOException e) {
-                Log.e(TAG, "Unable to open media file: " + e.getMessage());
+            String streamUrl = playable.getStreamUrl();
+            boolean isRemoteHttp = !playable.localFileAvailable()
+                    && streamUrl != null
+                    && streamUrl.startsWith("http");
+            boolean hasExternalChapters = (chaptersFromDatabase != null && !chaptersFromDatabase.isEmpty())
+                    || (chaptersFromPodcastIndex != null && !chaptersFromPodcastIndex.isEmpty());
+            CachedStreamOpener opener = cachedStreamOpener;
+            boolean streamingBlocked = isRemoteHttp
+                    && NetworkUtils.isInitialized()
+                    && !NetworkUtils.isStreamingAllowed()
+                    && (opener == null || !opener.isCached(streamUrl));
+            if (isRemoteHttp && hasExternalChapters) {
+                chaptersFromMediaFile = null;
+            } else if (streamingBlocked) {
                 loadingFailed = true;
+            } else {
+                try {
+                    chaptersFromMediaFile = ChapterUtils.loadChaptersFromMediaFile(playable, context);
+                } catch (InterruptedIOException e) {
+                    throw e;
+                } catch (IOException e) {
+                    Log.e(TAG, "Unable to open media file: " + e.getMessage());
+                    loadingFailed = true;
+                }
             }
             List<Chapter> chaptersMergePhase1 = ChapterMerger.merge(chaptersFromDatabase, chaptersFromMediaFile);
             List<Chapter> chapters = ChapterMerger.merge(chaptersMergePhase1, chaptersFromPodcastIndex);
@@ -112,7 +143,7 @@ public class ChapterUtils {
                 playable.setChapters(chapters);
             }
             if (!loadingFailed) {
-                cachedChapters = new Pair<>(getChaptersCacheKey(playable), playable.getChapters());
+                cachedChapters.put(getChaptersCacheKey(playable), playable.getChapters());
             }
         } catch (InterruptedIOException e) {
             Log.d(TAG, "Chapter loading interrupted");
@@ -275,13 +306,24 @@ public class ChapterUtils {
                 throw new IOException("Local file does not exist");
             }
             return new CountingInputStream(new BufferedInputStream(new FileInputStream(source)));
+        } else if (playable.getStreamUrl() == null) {
+            throw new IOException("No stream url");
         } else if (playable.getStreamUrl().startsWith(ContentResolver.SCHEME_CONTENT)) {
             Uri uri = Uri.parse(playable.getStreamUrl());
             return new CountingInputStream(new BufferedInputStream(context.getContentResolver().openInputStream(uri)));
         } else {
-            Request request = new Request.Builder().url(playable.getStreamUrl()).build();
+            String streamUrl = playable.getStreamUrl();
+            CachedStreamOpener opener = cachedStreamOpener;
+            if (streamUrl.startsWith("http") && opener != null) {
+                InputStream cachedStream = opener.open(streamUrl);
+                if (cachedStream != null) {
+                    return new CountingInputStream(new BufferedInputStream(cachedStream));
+                }
+            }
+            Request request = new Request.Builder().url(streamUrl).build();
             Response response = AntennapodHttpClient.getHttpClient().newCall(request).execute();
             if (response.body() == null) {
+                response.close();
                 throw new IOException("Body is null");
             } else if (!response.isSuccessful()) {
                 response.close();
