@@ -15,10 +15,10 @@
             android:summary="@string/contributors_summary"
             android:title="@string/contributors"/>
     <Preference
-            android:key="about_privacy_policy"
+            android:key="about_upstream_attribution"
             android:icon="@drawable/ic_policy"
-            android:summary="www.antennapod.org/privacy"
-            android:title="@string/privacy_policy"/>
+            android:summary="@string/about_upstream_attribution_summary"
+            android:title="@string/about_source_and_license"/>
     <Preference
             android:key="about_licenses"
             android:icon="@drawable/ic_info"

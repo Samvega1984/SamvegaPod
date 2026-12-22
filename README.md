@@ -1,44 +1,35 @@
-# AntennaPod
+# SamvegaPod
 
-[![GitHub check runs](https://img.shields.io/github/actions/workflow/status/AntennaPod/AntennaPod/checks.yml?branch=develop)](https://github.com/AntennaPod/AntennaPod/actions/workflows/checks.yml?query=branch%3Adevelop)
-[![License: GPL v3](https://img.shields.io/github/license/AntennaPod/AntennaPod)](https://www.gnu.org/licenses/gpl-3.0)
-[![GitHub Release](https://img.shields.io/github/v/release/AntennaPod/AntennaPod)](https://github.com/AntennaPod/AntennaPod/releases)
-[![https://img.shields.io/github/commits-since/AntennaPod/AntennaPod/latest/develop](https://img.shields.io/github/commits-since/AntennaPod/AntennaPod/latest/develop)](https://github.com/AntennaPod/AntennaPod/commits/develop/)
-[![Translations on Weblate](https://hosted.weblate.org/widget/antennapod/app/svg-badge.svg?native=1)](https://hosted.weblate.org/engage/antennapod/)
-[![Good first issue](https://img.shields.io/github/issues-search?query=repo%3AAntennaPod%2FAntennaPod%20is%3Aopen%20is%3Aissue%20label%3A%22Good%20first%20issue%22&label=Good%20first%20issue&labelColor=grey&color=%235F1984)](https://github.com/AntennaPod/AntennaPod/labels/Good%20first%20issue)
+[![GitHub check runs](https://img.shields.io/github/actions/workflow/status/Samvega1984/SamvegaPod/checks.yml?branch=samvegapod)](https://github.com/Samvega1984/SamvegaPod/actions/workflows/checks.yml)
+[![License: GPL v3](https://img.shields.io/github/license/Samvega1984/SamvegaPod)](https://www.gnu.org/licenses/gpl-3.0)
 
-This is the official repository of AntennaPod, the easy-to-use, flexible and open-source podcast manager for Android.
+<p align="center">
+  <img src="ui/common/src/main/res/drawable-nodpi/teaser.png" alt="SamvegaPod banner" width="600">
+</p>
 
-[<img src="https://play.google.com/intl/en_us/badges/images/generic/en_badge_web_generic.png"
-      alt="Get it on Google Play"
-      height="70">](https://play.google.com/store/apps/details?id=de.danoeh.antennapod)
-[<img src="https://fdroid.gitlab.io/artwork/badge/get-it-on.png"
-      alt="Get it on F-Droid"
-      height="70">](https://f-droid.org/app/de.danoeh.antennapod)
+SamvegaPod is an independent, customized fork of [AntennaPod](https://github.com/AntennaPod/AntennaPod), the open-source podcast manager for Android.
 
-<img src="https://raw.githubusercontent.com/AntennaPod/StoreMetadata/main/listings/en-US/graphics/phone-screenshots/00.png" alt="Screenshot 0" height="200"> <img src="https://raw.githubusercontent.com/AntennaPod/StoreMetadata/main/listings/en-US/graphics/phone-screenshots/01.png" alt="Screenshot 1" height="200"> <img src="https://raw.githubusercontent.com/AntennaPod/StoreMetadata/main/listings/en-US/graphics/phone-screenshots/02.png" alt="Screenshot 2" height="200"> <img src="https://raw.githubusercontent.com/AntennaPod/StoreMetadata/main/listings/en-US/graphics/phone-screenshots/03.png" alt="Screenshot 3" height="200"> <img src="https://raw.githubusercontent.com/AntennaPod/StoreMetadata/main/listings/en-US/graphics/phone-screenshots/04.png" alt="Screenshot 4" height="200"> <img src="https://raw.githubusercontent.com/AntennaPod/StoreMetadata/main/listings/en-US/graphics/phone-screenshots/05.png" alt="Screenshot 5" height="200">
+## What's Different in SamvegaPod
+- Independent app identity (`com.samvegapod.app`) and custom SamvegaPod branding/logo.
+- Focused upstream bug fixes before custom feature work.
+- Customized Android Auto experience with configurable start screen/tab order, custom podcast ordering, grid/list layout toggle, live browse refreshes, native progress/download badges, podcast-aware voice search, and seamless mobile streaming while connected to Android Auto.
 
+## Building SamvegaPod
 
-## Feedback
-You can use the [AntennaPod Forum](https://forum.antennapod.org/) for discussions about the app or just podcasting in general.
+You can build SamvegaPod like any standard Android Gradle project:
 
-Bug reports and feature requests can be submitted [here](https://github.com/AntennaPod/AntennaPod/issues) (please read the [instructions](https://github.com/AntennaPod/AntennaPod/blob/develop/CONTRIBUTING.md) on how to report a bug and how to submit a feature request first!).
+```bash
+./gradlew :app:assemblePlayDebug
+```
 
-We also hold regular community calls to discuss anything AntennaPod-related. [Come join the next call](https://forum.antennapod.org/t/monthly-community-call/1869)!
+To run style checks and lint:
 
-## Help to test AntennaPod
-AntennaPod has many users and we don't want them to run into trouble when we add a new feature. It's important that we have a significant group test our app, so that we know all possible combinations of phones, Android versions and use cases work as expected. Check out our wiki on how to join our [Beta testing program](https://antennapod.org/documentation/general/beta)! If a bug is reported during the beta period, chances are high that it will be fixed before the upcoming stable version. If it is reported later, fixing might take another full beta cycle. So definitely let us know if something is not right.
+```bash
+./gradlew checkstyle lint
+```
 
-## License
+## License & Attribution
 
-AntennaPod is licensed under the GNU General Public License (GPL-3.0). You can find the license text in the [LICENSE](https://github.com/AntennaPod/AntennaPod/blob/develop/LICENSE) file.
+SamvegaPod is based on **AntennaPod** and is licensed under the **GNU General Public License v3.0 (GPL-3.0)**. You can find the full license text in the [LICENSE](LICENSE) file.
 
-## Translating AntennaPod
-
-If you want to translate AntennaPod into another language, you can visit our [Weblate page](https://hosted.weblate.org/projects/antennapod/).
-
-
-## Building AntennaPod
-
-You can build AntennaPod just like any other Android project. Refer to the [instructions](https://github.com/AntennaPod/AntennaPod/blob/develop/CONTRIBUTING.md) for more details.
-
+All credit for the original application goes to the [AntennaPod project](https://github.com/AntennaPod/AntennaPod) and its [contributors](CONTRIBUTORS.md). Note that SamvegaPod is an independent fork and is not supported by the AntennaPod team. Please report any issues with this fork on the [SamvegaPod issue tracker](https://github.com/Samvega1984/SamvegaPod/issues).
