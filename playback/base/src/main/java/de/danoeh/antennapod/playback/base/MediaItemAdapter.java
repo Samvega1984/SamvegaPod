@@ -6,11 +6,13 @@ import android.graphics.Bitmap;
 import android.net.Uri;
 import android.os.Bundle;
 import android.text.TextUtils;
+import android.text.format.DateUtils;
 import de.danoeh.antennapod.net.common.HttpCredentialEncoder;
 import android.util.Log;
 import androidx.annotation.DrawableRes;
 import androidx.annotation.Nullable;
 import androidx.annotation.RawRes;
+import androidx.media.utils.MediaConstants;
 import androidx.media3.common.MediaItem;
 import androidx.media3.common.MediaMetadata;
 import com.bumptech.glide.Glide;
@@ -36,6 +38,9 @@ public class MediaItemAdapter {
     public static final String KEY_STREAM_URL = "stream_url";
     public static final String KEY_ARTWORK_URL = "artwork_url";
     public static final String KEY_AUTHORIZATION_HEADER = "authorization_header";
+    public static final String EXTRA_DOWNLOAD_STATUS = "android.media.extra.DOWNLOAD_STATUS";
+    public static final long STATUS_NOT_DOWNLOADED = 0L;
+    public static final long STATUS_DOWNLOADED = 2L;
 
     /**
      * Create a basic media item without attached metadata.
@@ -56,14 +61,27 @@ public class MediaItemAdapter {
      * Do NOT use this method on the main thread.
      */
     public static MediaItem fromPlayable(Context context, FeedMedia playable, boolean forBrowse) {
+        return fromPlayable(context, playable, forBrowse, false);
+    }
+
+    public static MediaItem fromPlayable(Context context, FeedMedia playable,
+                                         boolean forBrowse, boolean hideFeedTitle) {
         ThreadUtils.assertNotMainThread();
         MediaMetadata.Builder metadataBuilder = new MediaMetadata.Builder();
         metadataBuilder.setTitle(playable.getEpisodeTitle());
         metadataBuilder.setIsPlayable(true);
         metadataBuilder.setIsBrowsable(false);
         metadataBuilder.setMediaType(MediaMetadata.MEDIA_TYPE_PODCAST_EPISODE);
-        metadataBuilder.setSubtitle(playable.getFeedTitle());
         metadataBuilder.setArtist(playable.getFeedTitle());
+        if (forBrowse) {
+            metadataBuilder.setSubtitle(buildBrowseSubtitle(context, playable, hideFeedTitle));
+        } else {
+            metadataBuilder.setSubtitle(playable.getFeedTitle());
+        }
+        int duration = playable.getDuration();
+        if (duration > 0) {
+            metadataBuilder.setDurationMs((long) duration);
+        }
         if (!forBrowse) {
             int iconSize = (int) (128 * context.getResources().getDisplayMetrics().density);
             Bitmap bitmap = loadArtworkBitmap(context, playable, iconSize);
@@ -81,6 +99,24 @@ public class MediaItemAdapter {
         }
         Bundle extras = new Bundle();
         extras.putString(KEY_STREAM_URL, playable.getStreamUrl());
+        extras.putLong(EXTRA_DOWNLOAD_STATUS,
+                playable.localFileAvailable() ? STATUS_DOWNLOADED : STATUS_NOT_DOWNLOADED);
+        FeedItem item = playable.getItem();
+        int position = Math.max(0, playable.getPosition());
+        if (item != null && item.isPlayed()) {
+            extras.putInt(MediaConstants.DESCRIPTION_EXTRAS_KEY_COMPLETION_STATUS,
+                    MediaConstants.DESCRIPTION_EXTRAS_VALUE_COMPLETION_STATUS_FULLY_PLAYED);
+            extras.putDouble(MediaConstants.DESCRIPTION_EXTRAS_KEY_COMPLETION_PERCENTAGE, 1.0);
+        } else if (position > 0 && duration > 0) {
+            double progress = Math.min(1.0, Math.max(0.0, (double) position / duration));
+            extras.putInt(MediaConstants.DESCRIPTION_EXTRAS_KEY_COMPLETION_STATUS,
+                    MediaConstants.DESCRIPTION_EXTRAS_VALUE_COMPLETION_STATUS_PARTIALLY_PLAYED);
+            extras.putDouble(MediaConstants.DESCRIPTION_EXTRAS_KEY_COMPLETION_PERCENTAGE, progress);
+        } else {
+            extras.putInt(MediaConstants.DESCRIPTION_EXTRAS_KEY_COMPLETION_STATUS,
+                    MediaConstants.DESCRIPTION_EXTRAS_VALUE_COMPLETION_STATUS_NOT_PLAYED);
+            extras.putDouble(MediaConstants.DESCRIPTION_EXTRAS_KEY_COMPLETION_PERCENTAGE, 0.0);
+        }
         metadataBuilder.setExtras(extras);
         String localPlaybackUri;
         if (playable.localFileAvailable()) {
@@ -190,7 +226,51 @@ public class MediaItemAdapter {
         return null;
     }
 
+    private static String buildBrowseSubtitle(Context context, FeedMedia playable, boolean hideFeedTitle) {
+        FeedItem item = playable.getItem();
+        String prefix = null;
+        if (hideFeedTitle) {
+            if (item != null && item.getPubDate() != null) {
+                prefix = DateUtils.formatDateTime(context, item.getPubDate().getTime(),
+                        DateUtils.FORMAT_SHOW_DATE | DateUtils.FORMAT_ABBREV_MONTH);
+            }
+        } else {
+            prefix = playable.getFeedTitle();
+        }
+        String timePart = null;
+        int duration = playable.getDuration();
+        int position = Math.max(0, playable.getPosition());
+        boolean isPlayed = item != null && item.isPlayed();
+        if (!isPlayed && position > 0 && duration > position) {
+            timePart = context.getString(R.string.aa_time_left, formatDurationCompact(duration - position));
+        } else if (duration > 0) {
+            timePart = formatDurationCompact(duration);
+        }
+        if (!TextUtils.isEmpty(prefix) && !TextUtils.isEmpty(timePart)) {
+            return prefix + " • " + timePart;
+        } else if (!TextUtils.isEmpty(prefix)) {
+            return prefix;
+        } else if (!TextUtils.isEmpty(timePart)) {
+            return timePart;
+        }
+        return playable.getFeedTitle();
+    }
+
+    private static String formatDurationCompact(long durationMs) {
+        long totalMinutes = Math.max(1, Math.round(durationMs / 60000.0));
+        if (totalMinutes >= 60) {
+            long hours = totalMinutes / 60;
+            long minutes = totalMinutes % 60;
+            return minutes == 0 ? hours + "h" : hours + "h " + minutes + "m";
+        }
+        return totalMinutes + " min";
+    }
+
     public static MediaItem fromFeed(Context context, Feed feed) {
+        return fromFeed(context, feed, null);
+    }
+
+    public static MediaItem fromFeed(Context context, Feed feed, @Nullable String subtitleOverride) {
         MediaMetadata.Builder metadataBuilder = new MediaMetadata.Builder();
         metadataBuilder.setTitle(feed.getTitle());
 
@@ -213,9 +293,13 @@ public class MediaItemAdapter {
         } else if (feed.getImageUrl() != null && feed.getImageUrl().startsWith("http")) {
             metadataBuilder.setArtworkUri(Uri.parse(feed.getImageUrl()));
         }
-        metadataBuilder.setSubtitle(feed.getAuthor());
+        metadataBuilder.setSubtitle(subtitleOverride != null ? subtitleOverride : feed.getAuthor());
         metadataBuilder.setIsBrowsable(true);
         metadataBuilder.setIsPlayable(false);
+        Bundle extras = new Bundle();
+        extras.putInt(MediaConstants.DESCRIPTION_EXTRAS_KEY_CONTENT_STYLE_PLAYABLE,
+                MediaConstants.DESCRIPTION_EXTRAS_VALUE_CONTENT_STYLE_LIST_ITEM);
+        metadataBuilder.setExtras(extras);
         return new MediaItem.Builder()
                 .setMediaId(MEDIA_ID_FEED_PREFIX + feed.getId())
                 .setMediaMetadata(metadataBuilder.build())
@@ -223,7 +307,13 @@ public class MediaItemAdapter {
     }
 
     public static MediaItem from(Context context, String id, String title,
-                                      @DrawableRes int iconResId, @Nullable String subtitle) {
+                                 @DrawableRes int iconResId, @Nullable String subtitle) {
+        return from(context, id, title, iconResId, subtitle, null);
+    }
+
+    public static MediaItem from(Context context, String id, String title,
+                                 @DrawableRes int iconResId, @Nullable String subtitle,
+                                 @Nullable Bundle extras) {
         Uri iconUri = new Uri.Builder()
                 .scheme(ContentResolver.SCHEME_ANDROID_RESOURCE)
                 .authority(context.getResources().getResourcePackageName(iconResId))
@@ -236,6 +326,9 @@ public class MediaItemAdapter {
         metadataBuilder.setArtworkUri(iconUri);
         if (subtitle != null) {
             metadataBuilder.setSubtitle(subtitle);
+        }
+        if (extras != null) {
+            metadataBuilder.setExtras(extras);
         }
         metadataBuilder.setIsBrowsable(true);
         metadataBuilder.setIsPlayable(false);
@@ -268,11 +361,16 @@ public class MediaItemAdapter {
     }
 
     public static ImmutableList<MediaItem> fromItemList(Context context, List<FeedItem> feedItems) {
+        return fromItemList(context, feedItems, false);
+    }
+
+    public static ImmutableList<MediaItem> fromItemList(Context context, List<FeedItem> feedItems,
+                                                        boolean hideFeedTitle) {
         ImmutableList.Builder<MediaItem> itemsBuilder = ImmutableList.builder();
         for (FeedItem item : feedItems) {
             FeedMedia media = item.getMedia();
             if (media != null && (media.localFileAvailable() || media.getStreamUrl() != null)) {
-                itemsBuilder.add(fromPlayable(context, media, true));
+                itemsBuilder.add(fromPlayable(context, media, true, hideFeedTitle));
             }
         }
         return itemsBuilder.build();

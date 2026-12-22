@@ -1061,4 +1061,34 @@
     <string name="wearos_download_to_watch" tools:ignore="UnusedResources">Download to watch</string>
     <string name="wearos_delete_from_watch" tools:ignore="UnusedResources">Delete from watch</string>
     <string name="wearos_on_watch" tools:ignore="UnusedResources">On watch</string>
+    <string name="android_auto_pref">Android Auto</string>
+    <string name="android_auto_pref_sum">Start tab, podcast order, layout, and mobile streaming</string>
+    <string name="android_auto_navigation_category">Navigation &amp; layout</string>
+    <string name="android_auto_playback_category">Playback &amp; network</string>
+    <string name="pref_aa_tabs_title">Top-level tabs &amp; start screen</string>
+    <string name="pref_aa_tabs_sum">Reorder or hide tabs. The first shown tab opens on launch.</string>
+    <string name="pref_aa_grid_title">Show podcasts as grid</string>
+    <string name="pref_aa_grid_sum">Display subscribed podcast cover art in a grid instead of a list</string>
+    <string name="pref_aa_subscription_order_title">Podcast sort order</string>
+    <string name="pref_aa_sub_order_app_default">Same as app</string>
+    <string name="pref_aa_sub_order_custom">Custom order</string>
+    <string name="pref_aa_sub_order_recent">Most recent episode</string>
+    <string name="pref_aa_sub_order_unplayed">Most unplayed</string>
+    <string name="pref_aa_sub_order_alphabetical">Alphabetical (A–Z)</string>
+    <string name="pref_aa_sub_order_most_played">Most played</string>
+    <string name="pref_aa_custom_subscription_order_title">Reorder podcasts</string>
+    <string name="pref_aa_custom_subscription_order_sum">Drag subscribed podcasts into your preferred Android Auto order</string>
+    <string name="pref_aa_custom_subscription_order_count">Custom order (%d podcasts)</string>
+    <string name="pref_aa_hide_played_title">Hide played episodes</string>
+    <string name="pref_aa_hide_played_sum">Only show unplayed episodes when browsing on Android Auto</string>
+    <string name="pref_aa_allow_mobile_streaming_title">Allow mobile streaming on Android Auto</string>
+    <string name="pref_aa_allow_mobile_streaming_sum">Stream episodes over mobile data without confirmation while connected to Android Auto</string>
+    <plurals name="aa_unplayed_count">
+        <item quantity="one">%d unplayed</item>
+        <item quantity="other">%d unplayed</item>
+    </plurals>
+    <string name="aa_all_played">All played</string>
+    <string name="aa_time_left">%s left</string>
+    <string name="aa_speed_label">Speed (%s)</string>
+    <string name="aa_favorites_label">Favorites</string>
 </resources>

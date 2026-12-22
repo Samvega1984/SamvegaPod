@@ -84,6 +84,8 @@ public class PreferenceActivity extends ToolbarActivity implements SearchPrefere
             prefFragment = new AutomaticDeletionPreferencesFragment();
         } else if (screen == R.xml.preferences_parental_control) {
             prefFragment = new ParentalControlPreferencesFragment();
+        } else if (screen == R.xml.preferences_android_auto) {
+            prefFragment = new AndroidAutoPreferencesFragment();
         }
         return prefFragment;
     }
@@ -111,6 +113,8 @@ public class PreferenceActivity extends ToolbarActivity implements SearchPrefere
             return R.string.pref_auto_delete_title;
         } else if (preferences == R.xml.preferences_parental_control) {
             return R.string.pref_parental_control_title;
+        } else if (preferences == R.xml.preferences_android_auto) {
+            return R.string.android_auto_pref;
         }
         return R.string.settings_label;
     }

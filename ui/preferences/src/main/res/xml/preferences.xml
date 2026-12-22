@@ -47,6 +47,12 @@
             android:icon="@drawable/ic_notifications"/>
 
     <Preference
+            android:key="prefScreenAndroidAuto"
+            android:title="@string/android_auto_pref"
+            android:summary="@string/android_auto_pref_sum"
+            android:icon="@drawable/ic_car"/>
+
+    <Preference
             android:key="prefScreenParentalControl"
             android:title="@string/pref_parental_control_title"
             android:summary="@string/pref_parental_control_sum"

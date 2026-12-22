@@ -280,4 +280,22 @@
         <item>@string/statistics_label</item>
         <item>@string/remember_last_page</item>
     </string-array>
+
+    <string-array name="aa_subscription_order_titles">
+        <item>@string/pref_aa_sub_order_app_default</item>
+        <item>@string/pref_aa_sub_order_custom</item>
+        <item>@string/pref_aa_sub_order_recent</item>
+        <item>@string/pref_aa_sub_order_unplayed</item>
+        <item>@string/pref_aa_sub_order_alphabetical</item>
+        <item>@string/pref_aa_sub_order_most_played</item>
+    </string-array>
+
+    <string-array name="aa_subscription_order_values">
+        <item>app_default</item>
+        <item>custom</item>
+        <item>recent</item>
+        <item>unplayed</item>
+        <item>alphabetical</item>
+        <item>most_played</item>
+    </string-array>
 </resources>

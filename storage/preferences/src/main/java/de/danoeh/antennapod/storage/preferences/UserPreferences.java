@@ -117,6 +117,37 @@ public abstract class UserPreferences {
     public static final String PREF_DOWNLOADS_BUTTON_ACTION = "prefDownloadsButtonAction";
     private static final String PREF_AUTOMATIC_EXPORT_FOLDER = "prefAutomaticExportFolder";
     private static final String PREF_FIRST_SUBSCRIPTION_TIME = "prefFirstSubscriptionTime";
+    public static final String PREF_AA_TAB_ORDER = "prefAndroidAutoTabOrder";
+    public static final String PREF_AA_HIDDEN_TABS = "prefAndroidAutoHiddenTabs";
+    public static final String PREF_AA_SUBSCRIPTION_ORDER_MODE = "prefAndroidAutoSubscriptionOrderMode";
+    public static final String PREF_AA_CUSTOM_SUBSCRIPTION_ORDER = "prefAndroidAutoCustomSubscriptionOrder";
+    public static final String PREF_AA_SUBSCRIPTIONS_GRID = "prefAndroidAutoSubscriptionsGrid";
+    public static final String PREF_AA_ALLOW_MOBILE_STREAMING = "prefAndroidAutoAllowMobileStreaming";
+    public static final String PREF_AA_HIDE_PLAYED_EPISODES = "prefAndroidAutoHidePlayedEpisodes";
+
+    public static final String AA_TAB_SUBSCRIPTIONS = "subscriptions";
+    public static final String AA_TAB_QUEUE = "queue";
+    public static final String AA_TAB_DOWNLOADS = "downloads";
+    public static final String AA_TAB_EPISODES = "episodes";
+    public static final String AA_TAB_INBOX = "inbox";
+    public static final String AA_TAB_FAVORITES = "favorites";
+    public static final String AA_TAB_CONTINUE_LISTENING = "continue_listening";
+
+    public static final String AA_SUB_ORDER_APP_DEFAULT = "app_default";
+    public static final String AA_SUB_ORDER_CUSTOM = "custom";
+    public static final String AA_SUB_ORDER_RECENT = "recent";
+    public static final String AA_SUB_ORDER_UNPLAYED = "unplayed";
+    public static final String AA_SUB_ORDER_ALPHABETICAL = "alphabetical";
+    public static final String AA_SUB_ORDER_MOST_PLAYED = "most_played";
+
+    private static final List<String> AA_ALL_TABS = Arrays.asList(
+            AA_TAB_SUBSCRIPTIONS, AA_TAB_QUEUE, AA_TAB_DOWNLOADS, AA_TAB_EPISODES,
+            AA_TAB_INBOX, AA_TAB_FAVORITES, AA_TAB_CONTINUE_LISTENING);
+    private static final String AA_DEFAULT_TAB_ORDER = TextUtils.join(",", Arrays.asList(
+            AA_TAB_SUBSCRIPTIONS, AA_TAB_QUEUE, AA_TAB_DOWNLOADS, AA_TAB_EPISODES,
+            AA_TAB_CONTINUE_LISTENING, AA_TAB_INBOX, AA_TAB_FAVORITES));
+    private static final String AA_DEFAULT_HIDDEN_TABS = TextUtils.join(",", Arrays.asList(
+            AA_TAB_CONTINUE_LISTENING, AA_TAB_INBOX, AA_TAB_FAVORITES));
 
     // Mediaplayer
     private static final String PREF_PLAYBACK_SPEED = "prefPlaybackSpeed";
@@ -906,5 +937,122 @@ public abstract class UserPreferences {
 
     public static void setPrefFilterAllEpisodes(String filter) {
         prefs.edit().putString(PREF_FILTER_ALL_EPISODES, filter).apply();
+    }
+
+    public static List<String> getAndroidAutoHiddenTabs() {
+        String hiddenItems = prefs.getString(PREF_AA_HIDDEN_TABS, AA_DEFAULT_HIDDEN_TABS);
+        List<String> result = new ArrayList<>();
+        for (String tag : TextUtils.split(hiddenItems, ",")) {
+            if (AA_ALL_TABS.contains(tag) && !result.contains(tag)) {
+                result.add(tag);
+            }
+        }
+        return result;
+    }
+
+    public static List<String> getAndroidAutoVisibleTabs() {
+        String orderStr = prefs.getString(PREF_AA_TAB_ORDER, AA_DEFAULT_TAB_ORDER);
+        List<String> hidden = getAndroidAutoHiddenTabs();
+        List<String> result = new ArrayList<>();
+        for (String tag : TextUtils.split(orderStr, ",")) {
+            if (AA_ALL_TABS.contains(tag) && !hidden.contains(tag) && !result.contains(tag)) {
+                result.add(tag);
+            }
+        }
+        for (String tag : AA_ALL_TABS) {
+            if (!hidden.contains(tag) && !result.contains(tag)) {
+                result.add(tag);
+            }
+        }
+        if (result.isEmpty()) {
+            result.add(AA_TAB_SUBSCRIPTIONS);
+        }
+        return result;
+    }
+
+    public static void setAndroidAutoTabOrder(List<String> hiddenTabs, List<String> visibleTabs) {
+        List<String> safeVisible = new ArrayList<>(visibleTabs);
+        List<String> safeHidden = new ArrayList<>(hiddenTabs);
+        boolean hasVisible = false;
+        for (String tag : safeVisible) {
+            if (AA_ALL_TABS.contains(tag) && !safeHidden.contains(tag)) {
+                hasVisible = true;
+                break;
+            }
+        }
+        if (!hasVisible) {
+            safeHidden.remove(AA_TAB_SUBSCRIPTIONS);
+            safeVisible.add(0, AA_TAB_SUBSCRIPTIONS);
+        }
+        prefs.edit()
+                .putString(PREF_AA_HIDDEN_TABS, TextUtils.join(",", safeHidden))
+                .putString(PREF_AA_TAB_ORDER, TextUtils.join(",", safeVisible))
+                .apply();
+    }
+
+    public static void resetAndroidAutoTabOrder() {
+        prefs.edit()
+                .remove(PREF_AA_HIDDEN_TABS)
+                .remove(PREF_AA_TAB_ORDER)
+                .apply();
+    }
+
+    public static String getAndroidAutoSubscriptionOrderMode() {
+        return prefs.getString(PREF_AA_SUBSCRIPTION_ORDER_MODE, AA_SUB_ORDER_APP_DEFAULT);
+    }
+
+    public static void setAndroidAutoSubscriptionOrderMode(String mode) {
+        prefs.edit().putString(PREF_AA_SUBSCRIPTION_ORDER_MODE, mode).apply();
+    }
+
+    public static List<Long> getAndroidAutoCustomSubscriptionOrder() {
+        String raw = prefs.getString(PREF_AA_CUSTOM_SUBSCRIPTION_ORDER, "");
+        List<Long> result = new ArrayList<>();
+        for (String part : TextUtils.split(raw, ",")) {
+            if (part.isEmpty()) {
+                continue;
+            }
+            try {
+                long feedId = Long.parseLong(part);
+                if (!result.contains(feedId)) {
+                    result.add(feedId);
+                }
+            } catch (NumberFormatException e) {
+                Log.w(TAG, "Ignoring invalid Android Auto feed ID: " + part);
+            }
+        }
+        return result;
+    }
+
+    public static void setAndroidAutoCustomSubscriptionOrder(List<Long> feedIds) {
+        List<String> parts = new ArrayList<>();
+        for (Long id : feedIds) {
+            parts.add(String.valueOf(id));
+        }
+        prefs.edit().putString(PREF_AA_CUSTOM_SUBSCRIPTION_ORDER, TextUtils.join(",", parts)).apply();
+    }
+
+    public static boolean isAndroidAutoSubscriptionsGrid() {
+        return prefs.getBoolean(PREF_AA_SUBSCRIPTIONS_GRID, true);
+    }
+
+    public static void setAndroidAutoSubscriptionsGrid(boolean enabled) {
+        prefs.edit().putBoolean(PREF_AA_SUBSCRIPTIONS_GRID, enabled).apply();
+    }
+
+    public static boolean isAndroidAutoAllowMobileStreaming() {
+        return prefs.getBoolean(PREF_AA_ALLOW_MOBILE_STREAMING, true);
+    }
+
+    public static void setAndroidAutoAllowMobileStreaming(boolean allow) {
+        prefs.edit().putBoolean(PREF_AA_ALLOW_MOBILE_STREAMING, allow).apply();
+    }
+
+    public static boolean isAndroidAutoHidePlayedEpisodes() {
+        return prefs.getBoolean(PREF_AA_HIDE_PLAYED_EPISODES, false);
+    }
+
+    public static void setAndroidAutoHidePlayedEpisodes(boolean hide) {
+        prefs.edit().putBoolean(PREF_AA_HIDE_PLAYED_EPISODES, hide).apply();
     }
 }

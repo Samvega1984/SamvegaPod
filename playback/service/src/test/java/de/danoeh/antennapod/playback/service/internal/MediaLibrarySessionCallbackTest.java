@@ -1,15 +1,23 @@
 package de.danoeh.antennapod.playback.service.internal;
 
 import android.content.Context;
+import android.os.Bundle;
+import androidx.media.utils.MediaConstants;
 import androidx.media3.common.C;
 import androidx.media3.common.MediaItem;
+import androidx.media3.common.util.UnstableApi;
+import androidx.media3.session.CommandButton;
+import androidx.media3.session.LibraryResult;
+import androidx.media3.session.MediaLibraryService;
 import androidx.media3.session.MediaSession;
+import com.google.common.collect.ImmutableList;
 import de.danoeh.antennapod.model.feed.Feed;
 import de.danoeh.antennapod.model.feed.FeedItem;
 import de.danoeh.antennapod.model.feed.FeedMedia;
 import de.danoeh.antennapod.net.sync.serviceinterface.SynchronizationQueue;
 import de.danoeh.antennapod.net.sync.serviceinterface.SynchronizationQueueStub;
 import de.danoeh.antennapod.playback.base.MediaItemAdapter;
+import de.danoeh.antennapod.storage.database.DBWriter;
 import de.danoeh.antennapod.storage.database.FeedDatabaseWriter;
 import de.danoeh.antennapod.storage.database.PodDBAdapter;
 import de.danoeh.antennapod.storage.preferences.PlaybackPreferences;
@@ -22,11 +30,18 @@ import org.robolectric.RobolectricTestRunner;
 import org.robolectric.RuntimeEnvironment;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
+import java.util.Date;
+import java.util.List;
 import java.util.concurrent.TimeUnit;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertTrue;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 @RunWith(RobolectricTestRunner.class)
 public class MediaLibrarySessionCallbackTest {
@@ -34,6 +49,8 @@ public class MediaLibrarySessionCallbackTest {
     private Context context;
     private MediaLibrarySessionCallback callback;
     private final MediaSession session = mock(MediaSession.class);
+    private final MediaLibraryService.MediaLibrarySession librarySession =
+            mock(MediaLibraryService.MediaLibrarySession.class);
     private final MediaSession.ControllerInfo controllerInfo = mock(MediaSession.ControllerInfo.class);
 
     @Before
@@ -113,6 +130,268 @@ public class MediaLibrarySessionCallbackTest {
                 Collections.singletonList(searchItem), C.INDEX_UNSET, C.TIME_UNSET).get(5, TimeUnit.SECONDS);
         assertEquals(1, result.mediaItems.size());
         assertEquals(String.valueOf(mediaId), result.mediaItems.get(0).mediaId);
+    }
+
+    @Test
+    @UnstableApi
+    public void onGetLibraryRootUsesIntegerContentStyleExtras() throws Exception {
+        LibraryResult<MediaItem> result = callback.onGetLibraryRoot(librarySession, controllerInfo, null)
+                .get(5, TimeUnit.SECONDS);
+        assertNotNull(result.params);
+        Bundle extras = result.params.extras;
+        assertEquals(MediaConstants.DESCRIPTION_EXTRAS_VALUE_CONTENT_STYLE_LIST_ITEM,
+                extras.getInt(MediaConstants.DESCRIPTION_EXTRAS_KEY_CONTENT_STYLE_BROWSABLE));
+        assertEquals(MediaConstants.DESCRIPTION_EXTRAS_VALUE_CONTENT_STYLE_LIST_ITEM,
+                extras.getInt(MediaConstants.DESCRIPTION_EXTRAS_KEY_CONTENT_STYLE_PLAYABLE));
+        assertTrue(extras.getBoolean(MediaConstants.BROWSER_SERVICE_EXTRAS_KEY_SEARCH_SUPPORTED));
+    }
+
+    @Test
+    public void rootTabsDefaultToSubscriptionsFirstAndRespectCustomOrder() throws Exception {
+        LibraryResult<ImmutableList<MediaItem>> defaults = callback.onGetChildren(
+                librarySession, controllerInfo, MediaLibrarySessionCallback.MEDIA_ID_ROOT, 0, 20, null)
+                .get(5, TimeUnit.SECONDS);
+        assertNotNull(defaults.value);
+        assertEquals(4, defaults.value.size());
+        assertEquals(MediaLibrarySessionCallback.MEDIA_ID_SUBSCRIPTIONS, defaults.value.get(0).mediaId);
+        assertEquals(MediaLibrarySessionCallback.MEDIA_ID_QUEUE, defaults.value.get(1).mediaId);
+        assertEquals(MediaLibrarySessionCallback.MEDIA_ID_DOWNLOADS, defaults.value.get(2).mediaId);
+        assertEquals(MediaLibrarySessionCallback.MEDIA_ID_EPISODES, defaults.value.get(3).mediaId);
+
+        UserPreferences.setAndroidAutoTabOrder(
+                Arrays.asList(UserPreferences.AA_TAB_EPISODES, UserPreferences.AA_TAB_CONTINUE_LISTENING),
+                Arrays.asList(UserPreferences.AA_TAB_FAVORITES, UserPreferences.AA_TAB_INBOX,
+                        UserPreferences.AA_TAB_SUBSCRIPTIONS, UserPreferences.AA_TAB_QUEUE,
+                        UserPreferences.AA_TAB_DOWNLOADS));
+        LibraryResult<ImmutableList<MediaItem>> custom = callback.onGetChildren(
+                librarySession, controllerInfo, MediaLibrarySessionCallback.MEDIA_ID_ROOT, 0, 20, null)
+                .get(5, TimeUnit.SECONDS);
+        assertNotNull(custom.value);
+        assertEquals(5, custom.value.size());
+        assertEquals(MediaLibrarySessionCallback.MEDIA_ID_FAVORITES, custom.value.get(0).mediaId);
+        assertEquals(MediaLibrarySessionCallback.MEDIA_ID_INBOX, custom.value.get(1).mediaId);
+        assertEquals(MediaLibrarySessionCallback.MEDIA_ID_SUBSCRIPTIONS, custom.value.get(2).mediaId);
+    }
+
+    @Test
+    public void subscriptionsRespectGridToggleCustomOrderAndUnplayedSubtitles() throws Exception {
+        Feed feedA = seedFeedWithEpisodes("Alpha Show", "a", 1, false);
+        Feed feedB = seedFeedWithEpisodes("Beta Show", "b", 2, false);
+        Feed feedC = seedFeedWithEpisodes("Gamma Show", "c", 1, true);
+
+        UserPreferences.setAndroidAutoSubscriptionsGrid(true);
+        LibraryResult<ImmutableList<MediaItem>> rootGrid = callback.onGetChildren(
+                librarySession, controllerInfo, MediaLibrarySessionCallback.MEDIA_ID_ROOT, 0, 20, null)
+                .get(5, TimeUnit.SECONDS);
+        assertEquals(MediaConstants.DESCRIPTION_EXTRAS_VALUE_CONTENT_STYLE_GRID_ITEM,
+                rootGrid.value.get(0).mediaMetadata.extras.getInt(
+                        MediaConstants.DESCRIPTION_EXTRAS_KEY_CONTENT_STYLE_BROWSABLE));
+
+        UserPreferences.setAndroidAutoSubscriptionsGrid(false);
+        LibraryResult<ImmutableList<MediaItem>> rootList = callback.onGetChildren(
+                librarySession, controllerInfo, MediaLibrarySessionCallback.MEDIA_ID_ROOT, 0, 20, null)
+                .get(5, TimeUnit.SECONDS);
+        assertEquals(MediaConstants.DESCRIPTION_EXTRAS_VALUE_CONTENT_STYLE_LIST_ITEM,
+                rootList.value.get(0).mediaMetadata.extras.getInt(
+                        MediaConstants.DESCRIPTION_EXTRAS_KEY_CONTENT_STYLE_BROWSABLE));
+
+        UserPreferences.setAndroidAutoSubscriptionOrderMode(UserPreferences.AA_SUB_ORDER_ALPHABETICAL);
+        ImmutableList<MediaItem> alpha = callback.onGetChildren(
+                librarySession, controllerInfo, MediaLibrarySessionCallback.MEDIA_ID_SUBSCRIPTIONS, 0, 20, null)
+                .get(5, TimeUnit.SECONDS).value;
+        assertEquals("Alpha Show", alpha.get(0).mediaMetadata.title.toString());
+        assertEquals("1 unplayed", alpha.get(0).mediaMetadata.subtitle.toString());
+        assertEquals("2 unplayed", alpha.get(1).mediaMetadata.subtitle.toString());
+        assertEquals("All played", alpha.get(2).mediaMetadata.subtitle.toString());
+
+        UserPreferences.setAndroidAutoCustomSubscriptionOrder(Arrays.asList(feedC.getId(), feedA.getId(), feedB.getId()));
+        UserPreferences.setAndroidAutoSubscriptionOrderMode(UserPreferences.AA_SUB_ORDER_CUSTOM);
+        ImmutableList<MediaItem> custom = callback.onGetChildren(
+                librarySession, controllerInfo, MediaLibrarySessionCallback.MEDIA_ID_SUBSCRIPTIONS, 0, 20, null)
+                .get(5, TimeUnit.SECONDS).value;
+        assertEquals("Gamma Show", custom.get(0).mediaMetadata.title.toString());
+        assertEquals("Alpha Show", custom.get(1).mediaMetadata.title.toString());
+        assertEquals("Beta Show", custom.get(2).mediaMetadata.title.toString());
+    }
+
+    @Test
+    public void episodeBrowseMetadataIncludesCompletionDownloadDurationAndFiltersPlayed() throws Exception {
+        Feed feed = new Feed("https://example.com/meta.xml", null, "Meta Podcast");
+        feed.setItems(new ArrayList<>());
+
+        FeedItem unplayed = new FeedItem();
+        unplayed.setItemIdentifier("ep-unplayed");
+        unplayed.setTitle("Unplayed");
+        unplayed.setPubDate(new Date(1700000000000L));
+        unplayed.setNew();
+        unplayed.addTag(FeedItem.TAG_FAVORITE);
+        FeedMedia unplayedMedia = new FeedMedia(unplayed, "https://example.com/1.mp3", 100, "audio/mpeg");
+        unplayedMedia.setDuration(600000);
+        unplayedMedia.setPosition(0);
+        unplayed.setMedia(unplayedMedia);
+        unplayed.setFeed(feed);
+
+        FeedItem partial = new FeedItem();
+        partial.setItemIdentifier("ep-partial");
+        partial.setTitle("Partial");
+        partial.setPubDate(new Date(1700000001000L));
+        partial.setPlayed(false);
+        FeedMedia partialMedia = new FeedMedia(partial, "https://example.com/2.mp3", 100, "audio/mpeg");
+        partialMedia.setDuration(600000);
+        partialMedia.setPosition(300000);
+        partial.setMedia(partialMedia);
+        partial.setFeed(feed);
+
+        FeedItem played = new FeedItem();
+        played.setItemIdentifier("ep-played");
+        played.setTitle("Played");
+        played.setPubDate(new Date(1700000002000L));
+        played.setPlayed(true);
+        FeedMedia playedMedia = new FeedMedia(played, "https://example.com/3.mp3", 100, "audio/mpeg");
+        playedMedia.setDuration(600000);
+        playedMedia.setPosition(600000);
+        played.setMedia(playedMedia);
+        played.setFeed(feed);
+
+        feed.getItems().add(unplayed);
+        feed.getItems().add(partial);
+        feed.getItems().add(played);
+        Feed saved = FeedDatabaseWriter.updateFeed(context, feed, false);
+        for (FeedItem savedItem : saved.getItems()) {
+            if ("Unplayed".equals(savedItem.getTitle())) {
+                DBWriter.addFavoriteItems(Collections.singletonList(savedItem)).get(5, TimeUnit.SECONDS);
+            }
+        }
+
+        UserPreferences.setAndroidAutoHidePlayedEpisodes(false);
+        ImmutableList<MediaItem> all = callback.onGetChildren(
+                librarySession, controllerInfo,
+                MediaItemAdapter.MEDIA_ID_FEED_PREFIX + saved.getId(), 0, 20, null)
+                .get(5, TimeUnit.SECONDS).value;
+        assertEquals(3, all.size());
+        MediaItem playedItem = findByTitle(all, "Played");
+        MediaItem partialItem = findByTitle(all, "Partial");
+        MediaItem unplayedItem = findByTitle(all, "Unplayed");
+        assertEquals(MediaConstants.DESCRIPTION_EXTRAS_VALUE_COMPLETION_STATUS_FULLY_PLAYED,
+                playedItem.mediaMetadata.extras.getInt(MediaConstants.DESCRIPTION_EXTRAS_KEY_COMPLETION_STATUS));
+        assertEquals(1.0,
+                playedItem.mediaMetadata.extras.getDouble(MediaConstants.DESCRIPTION_EXTRAS_KEY_COMPLETION_PERCENTAGE),
+                0.01);
+        assertEquals(MediaConstants.DESCRIPTION_EXTRAS_VALUE_COMPLETION_STATUS_PARTIALLY_PLAYED,
+                partialItem.mediaMetadata.extras.getInt(MediaConstants.DESCRIPTION_EXTRAS_KEY_COMPLETION_STATUS));
+        assertEquals(0.5,
+                partialItem.mediaMetadata.extras.getDouble(MediaConstants.DESCRIPTION_EXTRAS_KEY_COMPLETION_PERCENTAGE),
+                0.01);
+        assertEquals(MediaConstants.DESCRIPTION_EXTRAS_VALUE_COMPLETION_STATUS_NOT_PLAYED,
+                unplayedItem.mediaMetadata.extras.getInt(MediaConstants.DESCRIPTION_EXTRAS_KEY_COMPLETION_STATUS));
+        assertEquals(MediaItemAdapter.STATUS_NOT_DOWNLOADED,
+                unplayedItem.mediaMetadata.extras.getLong(MediaItemAdapter.EXTRA_DOWNLOAD_STATUS));
+        assertEquals(Long.valueOf(600000L), unplayedItem.mediaMetadata.durationMs);
+        assertFalse(unplayedItem.mediaMetadata.subtitle.toString().contains("Meta Podcast"));
+
+        ImmutableList<MediaItem> inbox = callback.onGetChildren(
+                librarySession, controllerInfo, MediaLibrarySessionCallback.MEDIA_ID_INBOX, 0, 20, null)
+                .get(5, TimeUnit.SECONDS).value;
+        assertEquals(1, inbox.size());
+        assertEquals("Unplayed", inbox.get(0).mediaMetadata.title.toString());
+
+        ImmutableList<MediaItem> favorites = callback.onGetChildren(
+                librarySession, controllerInfo, MediaLibrarySessionCallback.MEDIA_ID_FAVORITES, 0, 20, null)
+                .get(5, TimeUnit.SECONDS).value;
+        assertEquals(1, favorites.size());
+        assertEquals("Unplayed", favorites.get(0).mediaMetadata.title.toString());
+
+        UserPreferences.setAndroidAutoHidePlayedEpisodes(true);
+        ImmutableList<MediaItem> filtered = callback.onGetChildren(
+                librarySession, controllerInfo,
+                MediaItemAdapter.MEDIA_ID_FEED_PREFIX + saved.getId(), 0, 20, null)
+                .get(5, TimeUnit.SECONDS).value;
+        assertEquals(2, filtered.size());
+    }
+
+    @Test
+    public void voiceAndBrowseSearchPrioritizeSubscribedPodcasts() throws Exception {
+        Feed feed = new Feed("https://example.com/mindful.xml", null, "Mindful Dharma");
+        feed.setItems(new ArrayList<>());
+        FeedItem olderPlayed = new FeedItem();
+        olderPlayed.setItemIdentifier("old");
+        olderPlayed.setTitle("Old Talk");
+        olderPlayed.setPubDate(new Date(1700000000000L));
+        olderPlayed.setPlayed(true);
+        olderPlayed.setMedia(new FeedMedia(olderPlayed, "https://example.com/old.mp3", 10, "audio/mpeg"));
+        olderPlayed.setFeed(feed);
+
+        FeedItem newestUnplayed = new FeedItem();
+        newestUnplayed.setItemIdentifier("new");
+        newestUnplayed.setTitle("Fresh Reflection");
+        newestUnplayed.setPubDate(new Date(1700000010000L));
+        newestUnplayed.setPlayed(false);
+        newestUnplayed.setMedia(new FeedMedia(newestUnplayed, "https://example.com/new.mp3", 10, "audio/mpeg"));
+        newestUnplayed.setFeed(feed);
+
+        feed.getItems().add(olderPlayed);
+        feed.getItems().add(newestUnplayed);
+        FeedDatabaseWriter.updateFeed(context, feed, false);
+
+        MediaItem searchItem = MediaItem.EMPTY.buildUpon()
+                .setRequestMetadata(new MediaItem.RequestMetadata.Builder().setSearchQuery("Mindful Dharma").build())
+                .build();
+        MediaSession.MediaItemsWithStartPosition voiceResult = callback.onSetMediaItems(
+                session, controllerInfo, Collections.singletonList(searchItem), C.INDEX_UNSET, C.TIME_UNSET)
+                .get(5, TimeUnit.SECONDS);
+        assertEquals(1, voiceResult.mediaItems.size());
+        assertEquals("Fresh Reflection", voiceResult.mediaItems.get(0).mediaMetadata.title.toString());
+
+        ImmutableList<MediaItem> browseResults = callback.onGetSearchResult(
+                librarySession, controllerInfo, "Mindful", 0, 20, null)
+                .get(5, TimeUnit.SECONDS).value;
+        assertEquals(1, browseResults.size());
+        assertTrue(browseResults.get(0).mediaId.startsWith(MediaItemAdapter.MEDIA_ID_FEED_PREFIX));
+    }
+
+    @Test
+    @UnstableApi
+    public void onConnectBuildsCustomLayoutWithSlotsAndLiveSpeed() {
+        when(controllerInfo.getControllerVersion()).thenReturn(1);
+        when(controllerInfo.getPackageName()).thenReturn("com.google.android.projection.gearhead");
+        UserPreferences.setFullNotificationButtons(
+                Collections.singletonList(UserPreferences.NOTIFICATION_BUTTON_PLAYBACK_SPEED));
+        MediaLibrarySessionCallback speedCallback = new MediaLibrarySessionCallback(context) {
+            @Override
+            protected float getCurrentPlaybackSpeed() {
+                return 1.5f;
+            }
+        };
+        MediaSession.ConnectionResult result = speedCallback.onConnect(session, controllerInfo);
+        ImmutableList<CommandButton> buttons = result.mediaButtonPreferences;
+        assertEquals(CommandButton.SLOT_BACK, buttons.get(0).slots.get(0));
+        assertEquals(CommandButton.SLOT_FORWARD, buttons.get(1).slots.get(0));
+        assertTrue(buttons.get(2).displayName.toString().contains("1.5x"));
+    }
+
+    private MediaItem findByTitle(List<MediaItem> items, String title) {
+        for (MediaItem item : items) {
+            if (item.mediaMetadata.title != null && title.equals(item.mediaMetadata.title.toString())) {
+                return item;
+            }
+        }
+        throw new AssertionError("Missing item with title: " + title);
+    }
+
+    private Feed seedFeedWithEpisodes(String title, String key, int count, boolean played) {
+        Feed feed = new Feed("https://example.com/" + key + ".xml", null, title);
+        feed.setItems(new ArrayList<>());
+        for (int i = 0; i < count; i++) {
+            FeedItem item = new FeedItem();
+            item.setItemIdentifier(key + "-" + i);
+            item.setTitle(title + " Episode " + i);
+            item.setPubDate(new Date(1700000000000L + i * 1000L));
+            item.setPlayed(played);
+            item.setMedia(new FeedMedia(item, "https://example.com/" + key + i + ".mp3", 10, "audio/mpeg"));
+            item.setFeed(feed);
+            feed.getItems().add(item);
+        }
+        return FeedDatabaseWriter.updateFeed(context, feed, false);
     }
 
     private FeedMedia seedEpisode() {

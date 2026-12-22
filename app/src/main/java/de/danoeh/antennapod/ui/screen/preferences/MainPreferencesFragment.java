@@ -26,6 +26,7 @@ public class MainPreferencesFragment extends AnimatedPreferenceFragment {
     private static final String PREF_SEND_BUG_REPORT = "prefSendBugReport";
     private static final String PREF_ABOUT = "prefAbout";
     private static final String PREF_NOTIFICATION = "notifications";
+    private static final String PREF_SCREEN_ANDROID_AUTO = "prefScreenAndroidAuto";
     private static final String PREF_SCREEN_PARENTAL_CONTROL = "prefScreenParentalControl";
 
     @Override
@@ -65,6 +66,10 @@ public class MainPreferencesFragment extends AnimatedPreferenceFragment {
         });
         findPreference(PREF_NOTIFICATION).setOnPreferenceClickListener(preference -> {
             ((PreferenceActivity) getActivity()).openScreen(R.xml.preferences_notifications);
+            return true;
+        });
+        findPreference(PREF_SCREEN_ANDROID_AUTO).setOnPreferenceClickListener(preference -> {
+            ((PreferenceActivity) getActivity()).openScreen(R.xml.preferences_android_auto);
             return true;
         });
         findPreference(PREF_ABOUT).setOnPreferenceClickListener(
@@ -125,6 +130,8 @@ public class MainPreferencesFragment extends AnimatedPreferenceFragment {
                 .addBreadcrumb(PreferenceActivity.getTitleOfPage(R.xml.preferences_synchronization));
         config.index(R.xml.preferences_notifications)
                 .addBreadcrumb(PreferenceActivity.getTitleOfPage(R.xml.preferences_notifications));
+        config.index(R.xml.preferences_android_auto)
+                .addBreadcrumb(PreferenceActivity.getTitleOfPage(R.xml.preferences_android_auto));
         config.index(R.xml.feed_settings)
                 .addBreadcrumb(PreferenceActivity.getTitleOfPage(R.xml.feed_settings));
         config.index(R.xml.preferences_swipe)

@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<PreferenceScreen
+        xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <PreferenceCategory android:title="@string/android_auto_navigation_category">
+        <Preference
+                android:key="prefAndroidAutoTabs"
+                android:title="@string/pref_aa_tabs_title"
+                android:summary="@string/pref_aa_tabs_sum" />
+        <SwitchPreferenceCompat
+                android:key="prefAndroidAutoSubscriptionsGrid"
+                android:title="@string/pref_aa_grid_title"
+                android:summary="@string/pref_aa_grid_sum"
+                android:defaultValue="true" />
+        <de.danoeh.antennapod.ui.preferences.preference.MaterialListPreference
+                android:key="prefAndroidAutoSubscriptionOrderMode"
+                android:title="@string/pref_aa_subscription_order_title"
+                android:entries="@array/aa_subscription_order_titles"
+                android:entryValues="@array/aa_subscription_order_values"
+                android:defaultValue="app_default" />
+        <Preference
+                android:key="prefAndroidAutoCustomSubscriptionOrder"
+                android:title="@string/pref_aa_custom_subscription_order_title"
+                android:summary="@string/pref_aa_custom_subscription_order_sum" />
+        <SwitchPreferenceCompat
+                android:key="prefAndroidAutoHidePlayedEpisodes"
+                android:title="@string/pref_aa_hide_played_title"
+                android:summary="@string/pref_aa_hide_played_sum"
+                android:defaultValue="false" />
+    </PreferenceCategory>
+
+    <PreferenceCategory android:title="@string/android_auto_playback_category">
+        <SwitchPreferenceCompat
+                android:key="prefAndroidAutoAllowMobileStreaming"
+                android:title="@string/pref_aa_allow_mobile_streaming_title"
+                android:summary="@string/pref_aa_allow_mobile_streaming_sum"
+                android:defaultValue="true" />
+    </PreferenceCategory>
+</PreferenceScreen>
