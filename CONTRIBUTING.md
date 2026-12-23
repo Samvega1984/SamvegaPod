@@ -8,8 +8,10 @@ SamvegaPod is an independent fork of [AntennaPod](https://github.com/AntennaPod/
 - Use the issue templates in `.github/ISSUE_TEMPLATE/`.
 
 ## Building from Source
-1. Clone this repository: `git clone https://github.com/Samvega1984/SamvegaPod.git`
-2. Open the project in Android Studio, or build from the command line:
+1. Requirements: JDK 21 and Android SDK supporting `minSdk 24` / `compileSdk 36`.
+2. Clone this repository: `git clone https://github.com/Samvega1984/SamvegaPod.git`
+3. Work on the `samvegapod` branch (or feature branches off `samvegapod`), never directly on upstream `develop` or `master`.
+4. Open the project in Android Studio, or build from the command line:
    ```bash
    ./gradlew :app:assemblePlayDebug
    ```
@@ -17,5 +19,6 @@ SamvegaPod is an independent fork of [AntennaPod](https://github.com/AntennaPod/
 ## Checks & Tests
 - Run unit tests: `./gradlew testPlayDebugUnitTest`
 - Run style and lint checks: `./gradlew checkstyle lint`
+- Run SpotBugs: `./gradlew :app:spotbugsPlayDebug`
 - Checkstyle rules live in [config/checkstyle/checkstyle.xml](https://github.com/Samvega1984/SamvegaPod/blob/samvegapod/config/checkstyle/checkstyle.xml).
 - Only edit English string resources in `ui/i18n/src/main/res/values/strings.xml`.

@@ -10,22 +10,63 @@
 SamvegaPod is an independent, customized fork of [AntennaPod](https://github.com/AntennaPod/AntennaPod), the open-source podcast manager for Android.
 
 ## What's Different in SamvegaPod
-- Independent app identity (`com.samvegapod.app`) and custom SamvegaPod branding/logo.
-- Focused upstream bug fixes before custom feature work.
-- Customized Android Auto experience with configurable start screen/tab order, custom podcast ordering, grid/list layout toggle, live browse refreshes, native progress/download badges, podcast-aware voice search, and seamless mobile streaming while connected to Android Auto.
+
+### Branding & Identity
+- Independent app identity (`com.samvegapod.app`) with custom SamvegaPod app icon, banner, and splash screen.
+- Minimum supported Android version: Android 7.0 (API 24).
+
+### Modern Touchscreen UI & Interactions
+- **Hold-and-drag subscription reordering:** Reorder subscribed podcasts in both grid and list views with persistent `Custom order` support.
+- **Floating Material 3 mini-player:** Rounded card layout with quick Fast-Forward button, horizontal swipe gestures (swipe left to fast-forward, swipe right to rewind), and tactile haptic feedback.
+- **Modernized full audio player:** Bottom-sheet drag handle, `Player | Show notes` segmented toggle synced with `ViewPager2`, circular Material 3 Play/Pause button, and a thumb-zone quick-action bar (Chapters, Sleep Timer, Transcript, Share).
+- **Refreshed Subscriptions screen:** Quick-control chips (Sort, Filter, Grid/List toggle, Badges), rounded `MaterialCardView` tiles with `8dp` gutters, pill unread badges, and Material 3 bottom-sheet single-choice pickers for Sort and Counters.
+- **Improved touch targets & haptics:** Wider queue drag handles (`32dp`) and tactile haptic feedback across playback controls, chapter scrubbing, drag-and-drop reordering, and swipe thresholds.
+
+### Playback, Audio & Productivity Features
+- **Audio enhancements & scope toggle:** Global Volume Boost and Voice Boost EQ with a Global / This-podcast scope toggle in the playback speed & audio controls dialog.
+- **Chapter-aware sleep timer:** Support for `End of chapter` / chapter count sleep timers plus quick duration presets (`15m`, `30m`, `45m`, `60m`, `End of episode`).
+- **Chapter auto-skip & navigation:** Automatically skip chapters matching comma-separated keywords (e.g., Sponsor, Ad, Outro), and optionally long-press skip buttons to jump between chapters.
+- **In-transcript search:** Search within transcripts with match navigation.
+- **Home Favorites section:** Quick access to favorited episodes directly from the Home screen.
+
+### Upgraded Android Auto Experience
+- Configurable start screen/tab order, custom podcast ordering, and a grid/list layout toggle.
+- Live browse refreshes and native progress/download badges.
+- Podcast-aware voice search and seamless mobile streaming while connected to Android Auto.
+
+### Stability & Upstream Bug Fixes
+- Focused fixes across chapter image caching and stream cleanup, HTTP proxy and Range request consistency, transcript viewer loading/scrolling, sleep timer edge cases, search debouncing/clearing, and queue handling.
 
 ## Building SamvegaPod
 
-You can build SamvegaPod like any standard Android Gradle project:
+### Prerequisites
+- JDK 21
+- Android SDK with `compileSdk 36` (`minSdk 24`, `targetSdk 36`)
+
+### Common Commands
+Build a debug APK:
 
 ```bash
 ./gradlew :app:assemblePlayDebug
 ```
 
-To run style checks and lint:
+Run unit tests:
+
+```bash
+./gradlew :app:testPlayDebugUnitTest
+```
+
+Run style checks, lint, and SpotBugs:
 
 ```bash
 ./gradlew checkstyle lint
+./gradlew :app:spotbugsPlayDebug
+```
+
+Build a signed release App Bundle (requires release signing properties):
+
+```bash
+./gradlew :app:bundlePlayRelease
 ```
 
 ## License & Attribution
