@@ -109,7 +109,8 @@ public class SubscriptionsRecyclerAdapter extends SelectableAdapter<Subscription
                 holder.itemView.setBackgroundResource(android.R.color.transparent);
                 if (isSelected(position)) {
                     holder.itemView.setBackgroundColor(0x88000000
-                            + (0xffffff & ThemeUtils.getColorFromAttr(mainActivityRef.get(), R.attr.colorAccent)));
+                            + (0xffffff & ThemeUtils.getColorFromAttr(
+                            holder.itemView.getContext(), R.attr.colorAccent)));
                 }
             }
         } else {
@@ -139,7 +140,10 @@ public class SubscriptionsRecyclerAdapter extends SelectableAdapter<Subscription
                 toggleSelection(holder.getBindingAdapterPosition());
             } else {
                 Fragment fragment = FeedItemlistFragment.newInstance(feed.getId());
-                mainActivityRef.get().loadChildFragment(fragment);
+                MainActivity activity = mainActivityRef.get();
+                if (activity != null) {
+                    activity.loadChildFragment(fragment);
+                }
             }
         });
     }

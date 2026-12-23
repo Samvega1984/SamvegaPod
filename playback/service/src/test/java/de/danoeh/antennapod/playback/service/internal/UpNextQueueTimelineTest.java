@@ -65,6 +65,22 @@ public class UpNextQueueTimelineTest {
         assertEquals("10", timeline.getUidOfPeriod(0));
     }
 
+    @Test
+    public void doesNotExtendWhenBasePeriodCountIsNotOne() {
+        MediaItem current = itemWithDuration("10", 60_000L);
+        ImmutableList<MediaItem> upcoming = ImmutableList.of(itemWithDuration("11", 120_000L));
+
+        UpNextQueueTimeline zeroPeriods = new UpNextQueueTimeline(
+                singleWindowTimelineWithPeriods(current, 60_000L, 0), upcoming);
+        assertEquals(1, zeroPeriods.getWindowCount());
+        assertEquals(0, zeroPeriods.getPeriodCount());
+
+        UpNextQueueTimeline twoPeriods = new UpNextQueueTimeline(
+                singleWindowTimelineWithPeriods(current, 60_000L, 2), upcoming);
+        assertEquals(1, twoPeriods.getWindowCount());
+        assertEquals(2, twoPeriods.getPeriodCount());
+    }
+
     private static MediaItem itemWithDuration(String id, long durationMs) {
         MediaMetadata.Builder metadata = new MediaMetadata.Builder().setTitle("Ep " + id);
         if (durationMs > 0) {
@@ -77,6 +93,10 @@ public class UpNextQueueTimelineTest {
     }
 
     private static Timeline singleWindowTimeline(MediaItem item, long durationMs) {
+        return singleWindowTimelineWithPeriods(item, durationMs, 1);
+    }
+
+    private static Timeline singleWindowTimelineWithPeriods(MediaItem item, long durationMs, int periodCount) {
         return new Timeline() {
             @Override
             public int getWindowCount() {
@@ -86,12 +106,12 @@ public class UpNextQueueTimelineTest {
             @Override
             public Window getWindow(int windowIndex, Window window, long defaultPositionProjectionUs) {
                 return window.set(item.mediaId, item, null, C.TIME_UNSET, C.TIME_UNSET, C.TIME_UNSET,
-                        true, false, null, 0, Util.msToUs(durationMs), 0, 0, 0);
+                        true, false, null, 0, Util.msToUs(durationMs), 0, Math.max(0, periodCount - 1), 0);
             }
 
             @Override
             public int getPeriodCount() {
-                return 1;
+                return periodCount;
             }
 
             @Override

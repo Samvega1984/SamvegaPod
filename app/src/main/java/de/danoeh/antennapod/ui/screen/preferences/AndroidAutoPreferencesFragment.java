@@ -7,6 +7,7 @@ import androidx.preference.ListPreference;
 import androidx.preference.Preference;
 import de.danoeh.antennapod.R;
 import de.danoeh.antennapod.event.settings.AndroidAutoSettingsChangedEvent;
+import de.danoeh.antennapod.model.feed.Feed;
 import de.danoeh.antennapod.storage.database.DBReader;
 import de.danoeh.antennapod.storage.preferences.UserPreferences;
 import de.danoeh.antennapod.ui.preferences.screen.AnimatedPreferenceFragment;
@@ -16,6 +17,7 @@ import io.reactivex.rxjava3.disposables.Disposable;
 import io.reactivex.rxjava3.schedulers.Schedulers;
 import org.greenrobot.eventbus.EventBus;
 
+import java.util.ArrayList;
 import java.util.List;
 
 public class AndroidAutoPreferencesFragment extends AnimatedPreferenceFragment {
@@ -88,10 +90,37 @@ public class AndroidAutoPreferencesFragment extends AnimatedPreferenceFragment {
         Preference syncPhoneOrderPref = findPreference(PREF_AA_SYNC_PHONE_ORDER);
         syncPhoneOrderPref.setOnPreferenceClickListener(preference -> {
             List<Long> phoneOrder = UserPreferences.getCustomSubscriptionOrder();
-            UserPreferences.setAndroidAutoCustomSubscriptionOrder(phoneOrder);
-            UserPreferences.setAndroidAutoSubscriptionOrderMode(UserPreferences.AA_SUB_ORDER_CUSTOM);
-            Toast.makeText(requireContext(), R.string.pref_aa_sync_phone_order_done, Toast.LENGTH_SHORT).show();
-            notifyChanged();
+            if (!phoneOrder.isEmpty()) {
+                UserPreferences.setAndroidAutoCustomSubscriptionOrder(phoneOrder);
+                UserPreferences.setAndroidAutoSubscriptionOrderMode(UserPreferences.AA_SUB_ORDER_CUSTOM);
+                Toast.makeText(requireContext(), R.string.pref_aa_sync_phone_order_done, Toast.LENGTH_SHORT).show();
+                notifyChanged();
+            } else {
+                if (feedsDisposable != null) {
+                    feedsDisposable.dispose();
+                }
+                feedsDisposable = Single.fromCallable(() -> DBReader.getNavDrawerData(
+                                null,
+                                UserPreferences.getFeedOrder(),
+                                UserPreferences.getFeedCounterSetting(),
+                                Feed.STATE_SUBSCRIBED).feeds)
+                        .subscribeOn(Schedulers.io())
+                        .observeOn(AndroidSchedulers.mainThread())
+                        .subscribe(feeds -> {
+                            if (!isAdded()) {
+                                return;
+                            }
+                            List<Long> ids = new ArrayList<>(feeds.size());
+                            for (Feed feed : feeds) {
+                                ids.add(feed.getId());
+                            }
+                            UserPreferences.setAndroidAutoCustomSubscriptionOrder(ids);
+                            UserPreferences.setAndroidAutoSubscriptionOrderMode(UserPreferences.AA_SUB_ORDER_CUSTOM);
+                            Toast.makeText(requireContext(), R.string.pref_aa_sync_phone_order_done,
+                                    Toast.LENGTH_SHORT).show();
+                            notifyChanged();
+                        }, error -> Log.e(TAG, Log.getStackTraceString(error)));
+            }
             return true;
         });
 

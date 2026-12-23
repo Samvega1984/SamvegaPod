@@ -618,7 +618,7 @@ public class SubscriptionFragment extends Fragment
                     dragMoved = false;
                     swipeRefreshLayout.setEnabled(false);
                     viewHolder.itemView.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
-                    float liftPx = SubscriptionsRecyclerAdapter.convertDpToPixel(requireContext(), 8f);
+                    float liftPx = SubscriptionsRecyclerAdapter.convertDpToPixel(viewHolder.itemView.getContext(), 8f);
                     viewHolder.itemView.animate()
                             .scaleX(1.06f)
                             .scaleY(1.06f)
@@ -668,6 +668,7 @@ public class SubscriptionFragment extends Fragment
                     boolean switchedToCustom = UserPreferences.getFeedOrder() != FeedOrder.CUSTOM;
                     if (switchedToCustom) {
                         UserPreferences.setFeedOrder(FeedOrder.CUSTOM);
+                        refreshQuickControls();
                     }
                     suppressNextFeedOrderReload = true;
                     EventBus.getDefault().post(new FeedListUpdateEvent(Collections.emptyList()));

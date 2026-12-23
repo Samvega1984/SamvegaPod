@@ -6,6 +6,10 @@ import android.hardware.SensorManager;
 import de.danoeh.antennapod.event.playback.PlaybackPositionEvent;
 import de.danoeh.antennapod.event.playback.SleepTimerUpdatedEvent;
 import de.danoeh.antennapod.model.feed.Chapter;
+import de.danoeh.antennapod.model.feed.Feed;
+import de.danoeh.antennapod.model.feed.FeedItem;
+import de.danoeh.antennapod.model.feed.FeedMedia;
+import de.danoeh.antennapod.storage.preferences.PlaybackPreferences;
 import de.danoeh.antennapod.storage.preferences.SleepTimerPreferences;
 import org.greenrobot.eventbus.EventBus;
 import org.junit.After;
@@ -35,6 +39,8 @@ public class ChapterSleepTimerTest {
     @Before
     public void setUp() {
         Context context = RuntimeEnvironment.getApplication();
+        PlaybackPreferences.init(context);
+        PlaybackPreferences.writeNoMediaPlaying();
         SleepTimerPreferences.init(context);
         SleepTimerPreferences.setShakeToReset(false);
         SleepTimerPreferences.setVibrate(false);
@@ -54,6 +60,7 @@ public class ChapterSleepTimerTest {
             EventBus.getDefault().unregister(timer);
         }
         EventBus.getDefault().removeStickyEvent(SleepTimerUpdatedEvent.class);
+        PlaybackPreferences.writeNoMediaPlaying();
     }
 
     @Test
@@ -109,5 +116,35 @@ public class ChapterSleepTimerTest {
         assertTrue(timer.isEndingThisEpisode(170_000));
         timer.episodeFinishedPlayback();
         assertFalse(timer.shouldContinueToNextEpisode());
+    }
+
+    @Test
+    public void resetsChapterTargetWhenCurrentlyPlayingMediaChanges() {
+        Feed feed = new Feed("https://example.com/feed.xml", null, "Show");
+        feed.setId(1L);
+        FeedItem item1 = new FeedItem(1L, "Ep 1", "id1", null, null, FeedItem.UNPLAYED, feed);
+        FeedMedia media1 = new FeedMedia(10L, item1, 0, 0, 100, "audio/mpeg", null, "https://example.com/1.mp3",
+                0L, null, 0, 0);
+        item1.setMedia(media1);
+        FeedItem item2 = new FeedItem(2L, "Ep 2", "id2", null, null, FeedItem.UNPLAYED, feed);
+        FeedMedia media2 = new FeedMedia(20L, item2, 0, 0, 100, "audio/mpeg", null, "https://example.com/2.mp3",
+                0L, null, 0, 0);
+        item2.setMedia(media2);
+
+        PlaybackPreferences.writeMediaPlaying(media1);
+        timer.start(1);
+        timer.playbackPositionUpdate(new PlaybackPositionEvent(10_000, 180_000));
+        assertTrue(timer.isActive());
+
+        PlaybackPreferences.writeMediaPlaying(media2);
+        chapters = Arrays.asList(
+                new Chapter(0, "New Intro", null, null),
+                new Chapter(90_000, "New Topic", null, null));
+
+        timer.playbackPositionUpdate(new PlaybackPositionEvent(60_000, 180_000));
+        assertTrue(timer.isActive());
+
+        timer.playbackPositionUpdate(new PlaybackPositionEvent(90_000, 180_000));
+        assertFalse(timer.isActive());
     }
 }

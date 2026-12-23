@@ -11,6 +11,7 @@ import android.text.TextUtils;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import com.bumptech.glide.Glide;
+import com.bumptech.glide.request.FutureTarget;
 
 import java.io.File;
 import java.io.FileNotFoundException;
@@ -90,14 +91,18 @@ public class ArtworkContentProvider extends ContentProvider {
     @Nullable
     private File fetchFromGlide(@NonNull Context context, @NonNull String url,
                                 boolean cacheOnly, long timeoutSeconds) {
+        FutureTarget<File> future = null;
         try {
-            return Glide.with(context)
+            future = Glide.with(context)
                     .downloadOnly()
                     .onlyRetrieveFromCache(cacheOnly)
                     .load(url)
-                    .submit()
-                    .get(timeoutSeconds, TimeUnit.SECONDS);
+                    .submit();
+            return future.get(timeoutSeconds, TimeUnit.SECONDS);
         } catch (Exception e) {
+            if (future != null) {
+                Glide.with(context).clear(future);
+            }
             return null;
         }
     }

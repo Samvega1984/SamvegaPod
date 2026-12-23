@@ -464,12 +464,20 @@ public class MediaLibrarySessionCallback implements MediaLibraryService.MediaLib
         Single.fromCallable(
                 () -> {
                     List<MediaItem> updatedItems = onAddMediaItems(mediaSession, controller, mediaItems).get();
+                    if (updatedItems.isEmpty() || index < 0 || index >= updatedItems.size()) {
+                        return new Pair<List<MediaItem>, FeedMedia>(Collections.emptyList(), null);
+                    }
                     long mediaId = Long.parseLong(updatedItems.get(index).mediaId);
                     FeedMedia mediaDetails = DBReader.getFeedMedia(mediaId);
                     return new Pair<>(updatedItems, mediaDetails);
                 })
                 .subscribeOn(Schedulers.io())
                 .subscribe(result -> {
+                    if (result.second == null || result.first.isEmpty()) {
+                        future.set(new MediaSession.MediaItemsWithStartPosition(
+                                Collections.emptyList(), index, startPositionMs));
+                        return;
+                    }
                     long startPosition = startPositionMs;
                     if (startPosition == C.TIME_UNSET) {
                         startPosition = SkipUtils.skipIntroIfNecessary(context, result.second);
@@ -593,10 +601,11 @@ public class MediaLibrarySessionCallback implements MediaLibraryService.MediaLib
             @NonNull MediaSession.ControllerInfo browser, @NonNull String mediaId) {
         if (BROWSABLE_MEDIA_IDS.contains(mediaId) || mediaId.startsWith(MediaItemAdapter.MEDIA_ID_FEED_PREFIX)) {
             SettableFuture<LibraryResult<MediaItem>> future = SettableFuture.create();
-            Single.fromCallable(() -> createBrowsableMediaItem(mediaId))
+            Maybe.fromCallable(() -> createBrowsableMediaItem(mediaId))
                     .subscribeOn(Schedulers.io())
                     .subscribe(item -> future.set(LibraryResult.ofItem(item, null)),
-                            future::setException);
+                            future::setException,
+                            () -> future.set(LibraryResult.ofError(SessionError.ERROR_BAD_VALUE)));
             return future;
         }
         return MediaLibraryService.MediaLibrarySession.Callback.super.onGetItem(session, browser, mediaId);
@@ -616,7 +625,10 @@ public class MediaLibrarySessionCallback implements MediaLibraryService.MediaLib
                 Single.fromCallable(() -> {
                     ImmutableList.Builder<MediaItem> builder = ImmutableList.builder();
                     for (String tabId : UserPreferences.getAndroidAutoVisibleTabs()) {
-                        builder.add(createBrowsableMediaItem(tabId));
+                        MediaItem tabItem = createBrowsableMediaItem(tabId);
+                        if (tabItem != null) {
+                            builder.add(tabItem);
+                        }
                     }
                     return builder.build();
                 })
@@ -664,8 +676,14 @@ public class MediaLibrarySessionCallback implements MediaLibraryService.MediaLib
                 Single.fromCallable(() -> {
                     boolean hidePlayed = UserPreferences.isAndroidAutoHidePlayedEpisodes();
                     if (parentId.startsWith(MediaItemAdapter.MEDIA_ID_FEED_PREFIX)) {
-                        long feedId = Long.parseLong(parentId.split(":")[1]);
+                        long feedId = parseFeedId(parentId);
+                        if (feedId < 0) {
+                            return ImmutableList.<MediaItem>of();
+                        }
                         Feed feed = DBReader.getFeed(feedId, false, 0, 0);
+                        if (feed == null) {
+                            return ImmutableList.<MediaItem>of();
+                        }
                         FeedItemFilter filter = feed.getItemFilter() != null
                                 ? feed.getItemFilter() : FeedItemFilter.unfiltered();
                         if (hidePlayed) {
@@ -730,11 +748,12 @@ public class MediaLibrarySessionCallback implements MediaLibraryService.MediaLib
         if (page < 0 || pageSize <= 0) {
             return ImmutableList.of();
         }
-        int fromIndex = page * pageSize;
-        if (fromIndex >= items.size()) {
+        long fromIndexLong = (long) page * pageSize;
+        if (fromIndexLong >= items.size()) {
             return ImmutableList.of();
         }
-        int toIndex = Math.min(items.size(), fromIndex + pageSize);
+        int fromIndex = (int) fromIndexLong;
+        int toIndex = (int) Math.min(items.size(), fromIndexLong + pageSize);
         return ImmutableList.copyOf(items.subList(fromIndex, toIndex));
     }
 
@@ -774,6 +793,9 @@ public class MediaLibrarySessionCallback implements MediaLibraryService.MediaLib
             FeedMedia media = DBReader.getFeedMedia(mediaId);
             if (media == null) {
                 return null;
+            }
+            if (media.getDuration() > 0) {
+                chapterStartMs = Math.min(chapterStartMs, media.getDuration());
             }
             return new Pair<>(media, chapterStartMs);
         })
@@ -896,20 +918,20 @@ public class MediaLibrarySessionCallback implements MediaLibraryService.MediaLib
                     }
                 }
                 return null;
-            case FAVORITES:
-                return findFirstPlayable(new FeedItemFilter(FeedItemFilter.IS_FAVORITE, FeedItemFilter.UNPLAYED))
-                        != null
-                        ? findFirstPlayable(new FeedItemFilter(FeedItemFilter.IS_FAVORITE, FeedItemFilter.UNPLAYED))
-                        : findFirstPlayable(new FeedItemFilter(FeedItemFilter.IS_FAVORITE));
-            case DOWNLOADS:
-                return findFirstPlayable(new FeedItemFilter(FeedItemFilter.DOWNLOADED, FeedItemFilter.UNPLAYED))
-                        != null
-                        ? findFirstPlayable(new FeedItemFilter(FeedItemFilter.DOWNLOADED, FeedItemFilter.UNPLAYED))
-                        : findFirstPlayable(new FeedItemFilter(FeedItemFilter.DOWNLOADED));
-            case INBOX:
-                return findFirstPlayable(new FeedItemFilter(FeedItemFilter.NEW)) != null
-                        ? findFirstPlayable(new FeedItemFilter(FeedItemFilter.NEW))
-                        : findFirstPlayable(new FeedItemFilter(FeedItemFilter.UNPLAYED));
+            case FAVORITES: {
+                FeedMedia match = findFirstPlayable(
+                        new FeedItemFilter(FeedItemFilter.IS_FAVORITE, FeedItemFilter.UNPLAYED));
+                return match != null ? match : findFirstPlayable(new FeedItemFilter(FeedItemFilter.IS_FAVORITE));
+            }
+            case DOWNLOADS: {
+                FeedMedia match = findFirstPlayable(
+                        new FeedItemFilter(FeedItemFilter.DOWNLOADED, FeedItemFilter.UNPLAYED));
+                return match != null ? match : findFirstPlayable(new FeedItemFilter(FeedItemFilter.DOWNLOADED));
+            }
+            case INBOX: {
+                FeedMedia match = findFirstPlayable(new FeedItemFilter(FeedItemFilter.NEW));
+                return match != null ? match : findFirstPlayable(new FeedItemFilter(FeedItemFilter.UNPLAYED));
+            }
             case RESUME:
             case NONE:
             default:
@@ -1232,12 +1254,27 @@ public class MediaLibrarySessionCallback implements MediaLibraryService.MediaLib
         return extras;
     }
 
+    private static long parseFeedId(String id) {
+        if (!id.startsWith(MediaItemAdapter.MEDIA_ID_FEED_PREFIX)) {
+            return -1L;
+        }
+        try {
+            return Long.parseLong(id.substring(MediaItemAdapter.MEDIA_ID_FEED_PREFIX.length()));
+        } catch (NumberFormatException e) {
+            return -1L;
+        }
+    }
+
+    @Nullable
     @WorkerThread
     private MediaItem createBrowsableMediaItem(String id) {
         if (id.startsWith(MediaItemAdapter.MEDIA_ID_FEED_PREFIX)) {
-            long feedId = Long.parseLong(id.split(":")[1]);
+            long feedId = parseFeedId(id);
+            if (feedId < 0) {
+                return null;
+            }
             Feed feed = DBReader.getFeed(feedId, false, 0, 0);
-            return MediaItemAdapter.fromFeed(context, feed);
+            return feed != null ? MediaItemAdapter.fromFeed(context, feed) : null;
         }
         switch (id) {
             case MEDIA_ID_ROOT:

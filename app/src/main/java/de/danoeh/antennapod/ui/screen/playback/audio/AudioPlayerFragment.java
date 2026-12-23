@@ -125,8 +125,11 @@ public class AudioPlayerFragment extends Fragment implements
         root.setOnTouchListener((v, event) -> true); // Avoid clicks going through player to fragments below
         toolbar = root.findViewById(R.id.toolbar);
         toolbar.setTitle("");
-        toolbar.setNavigationOnClickListener(v ->
-                ((MainActivity) getActivity()).getBottomSheet().setState(BottomSheetBehavior.STATE_COLLAPSED));
+        toolbar.setNavigationOnClickListener(v -> {
+            if (getActivity() instanceof MainActivity) {
+                ((MainActivity) getActivity()).getBottomSheet().setState(BottomSheetBehavior.STATE_COLLAPSED);
+            }
+        });
         toolbar.setOnMenuItemClickListener(this);
         toolbar.inflateMenu(R.menu.mediaplayer);
 
@@ -200,15 +203,21 @@ public class AudioPlayerFragment extends Fragment implements
 
     private void setupQuickActions() {
         actionChapters.setOnClickListener(v -> {
+            if (!isAdded()) {
+                return;
+            }
             v.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK);
             new ChaptersFragment().show(getChildFragmentManager(), ChaptersFragment.TAG);
         });
         actionSleepTimer.setOnClickListener(v -> {
+            if (!isAdded()) {
+                return;
+            }
             v.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK);
             new SleepTimerDialog().show(getChildFragmentManager(), "SleepTimerDialog");
         });
         actionTranscript.setOnClickListener(v -> {
-            if (currentMedia == null || getActivity() == null) {
+            if (!isAdded() || currentMedia == null || getActivity() == null) {
                 return;
             }
             v.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK);
@@ -283,8 +292,11 @@ public class AudioPlayerFragment extends Fragment implements
                 if (controller.getCurrentMediaItem() != null) {
                     controller.seekForward();
                 } else if (media != null) {
-                    seekWithoutPlaybackService(media, Math.min(media.getDuration(),
-                            media.getPosition() + UserPreferences.getFastForwardSecs() * 1000));
+                    int target = media.getPosition() + UserPreferences.getFastForwardSecs() * 1000;
+                    if (media.getDuration() > 0) {
+                        target = Math.min(media.getDuration(), target);
+                    }
+                    seekWithoutPlaybackService(media, target);
                 }
             });
         });
@@ -356,7 +368,8 @@ public class AudioPlayerFragment extends Fragment implements
 
     @Subscribe(threadMode = ThreadMode.MAIN)
     public void onPlaybackServiceChanged(PlaybackServiceEvent event) {
-        if (event.action == PlaybackServiceEvent.Action.SERVICE_SHUT_DOWN) {
+        if (event.action == PlaybackServiceEvent.Action.SERVICE_SHUT_DOWN
+                && getActivity() instanceof MainActivity) {
             ((MainActivity) getActivity()).getBottomSheet().setState(BottomSheetBehavior.STATE_COLLAPSED);
         }
     }
@@ -426,6 +439,8 @@ public class AudioPlayerFragment extends Fragment implements
         actionChapters.setAlpha(hasChapters ? 1.0f : 0.4f);
         boolean hasTranscript = currentMedia.getItem() != null && currentMedia.getItem().hasTranscript();
         actionTranscript.setAlpha(hasTranscript ? 1.0f : 0.4f);
+        SleepTimerUpdatedEvent sticky = EventBus.getDefault().getStickyEvent(SleepTimerUpdatedEvent.class);
+        updateSleepTimerUi(sticky != null && !sticky.isCancelled() && !sticky.isOver());
     }
 
     @Subscribe(threadMode = ThreadMode.MAIN)
@@ -437,16 +452,28 @@ public class AudioPlayerFragment extends Fragment implements
     @SuppressWarnings("unused")
     public void sleepTimerUpdate(SleepTimerUpdatedEvent event) {
         boolean timerActive = !event.isCancelled() && !event.isOver();
-        toolbar.getMenu().findItem(R.id.set_sleeptimer_item).setVisible(!timerActive);
-        toolbar.getMenu().findItem(R.id.disable_sleeptimer_item).setVisible(timerActive);
+        updateSleepTimerUi(timerActive);
+        if (event.isCancelled() || event.wasJustEnabled() || event.isOver()) {
+            AudioPlayerFragment.this.loadMediaInfo();
+        }
+    }
+
+    private void updateSleepTimerUi(boolean timerActive) {
+        if (toolbar != null && toolbar.getMenu() != null) {
+            MenuItem setItem = toolbar.getMenu().findItem(R.id.set_sleeptimer_item);
+            MenuItem disableItem = toolbar.getMenu().findItem(R.id.disable_sleeptimer_item);
+            if (setItem != null) {
+                setItem.setVisible(!timerActive);
+            }
+            if (disableItem != null) {
+                disableItem.setVisible(timerActive);
+            }
+        }
         if (actionSleepTimer != null && getContext() != null) {
             actionSleepTimer.setImageResource(timerActive ? R.drawable.ic_sleep_off : R.drawable.ic_sleep);
             int tintAttr = timerActive ? R.attr.colorPrimary : R.attr.colorOnSurfaceVariant;
             actionSleepTimer.setImageTintList(
                     ColorStateList.valueOf(ThemeUtils.getColorFromAttr(getContext(), tintAttr)));
-        }
-        if (event.isCancelled() || event.wasJustEnabled() || event.isOver()) {
-            AudioPlayerFragment.this.loadMediaInfo();
         }
     }
 
@@ -491,7 +518,7 @@ public class AudioPlayerFragment extends Fragment implements
         int convertedDuration = converter.convert(event.getDuration());
         int remainingTime = converter.convert(Math.max(event.getDuration() - event.getPosition(), 0));
         if (currentMedia != null) {
-            currentChapterIndex = Chapter.getAfterPosition(currentMedia.getChapters(), convertedPosition);
+            currentChapterIndex = Chapter.getAfterPosition(currentMedia.getChapters(), event.getPosition());
         }
         Log.d(TAG, "currentPosition " + Converter.getDurationStringLong(convertedPosition));
         if (convertedPosition == FeedMedia.INVALID_TIME || convertedDuration == FeedMedia.INVALID_TIME) {
@@ -512,7 +539,7 @@ public class AudioPlayerFragment extends Fragment implements
             txtvLength.setText(Converter.getDurationStringLong(convertedDuration));
         }
 
-        if (!sbPosition.isPressed()) {
+        if (!sbPosition.isPressed() && event.getDuration() > 0) {
             float progress = ((float) event.getPosition()) / event.getDuration();
             sbPosition.setProgress((int) (progress * sbPosition.getMax()));
         }
@@ -534,8 +561,9 @@ public class AudioPlayerFragment extends Fragment implements
             float playbackSpeed = PlaybackSpeedUtils.getCurrentPlaybackSpeed(currentMedia);
             TimeSpeedConverter converter = new TimeSpeedConverter(playbackSpeed);
             int duration = currentMedia.getDuration();
-            int position = converter.convert((int) (prog * duration));
-            int newChapterIndex = Chapter.getAfterPosition(currentMedia.getChapters(), position);
+            int rawPosition = (int) (prog * duration);
+            int displayPosition = converter.convert(rawPosition);
+            int newChapterIndex = Chapter.getAfterPosition(currentMedia.getChapters(), rawPosition);
             if (newChapterIndex > -1) {
                 if (sbPosition.isPressed() && newChapterIndex != lastScrubChapterIndex) {
                     lastScrubChapterIndex = newChapterIndex;
@@ -543,17 +571,17 @@ public class AudioPlayerFragment extends Fragment implements
                 }
                 if (!sbPosition.isPressed() && currentChapterIndex != newChapterIndex) {
                     currentChapterIndex = newChapterIndex;
-                    position = (int) currentMedia.getChapters().get(currentChapterIndex).getStart();
+                    int chapterStart = (int) currentMedia.getChapters().get(currentChapterIndex).getStart();
+                    displayPosition = converter.convert(chapterStart);
                     seekedToChapterStart = true;
-                    final int positionFinal = position;
                     PlaybackController.bindToMedia3Service(getContext(), controller ->
-                            controller.seekTo(positionFinal));
+                            controller.seekTo(chapterStart));
                     sbPosition.highlightCurrentChapter();
                 }
                 txtvSeek.setText(currentMedia.getChapters().get(newChapterIndex).getTitle()
-                                + "\n" + Converter.getDurationStringLong(position));
+                                + "\n" + Converter.getDurationStringLong(displayPosition));
             } else {
-                txtvSeek.setText(Converter.getDurationStringLong(position));
+                txtvSeek.setText(Converter.getDurationStringLong(displayPosition));
             }
         }
     }
@@ -606,7 +634,9 @@ public class AudioPlayerFragment extends Fragment implements
         FeedItemMenuHandler.onPrepareMenu(toolbar.getMenu(),
                 Collections.singletonList(currentMedia.getItem()));
         FavoriteAnimation.animateIfNewlyFavorite(toolbar, R.id.remove_from_favorites_item, currentMedia.getItem());
-        ((CastEnabledActivity) getActivity()).requestCastButton(toolbar.getMenu());
+        if (getActivity() instanceof CastEnabledActivity) {
+            ((CastEnabledActivity) getActivity()).requestCastButton(toolbar.getMenu());
+        }
     }
 
     @Override
@@ -640,8 +670,12 @@ public class AudioPlayerFragment extends Fragment implements
     }
 
     public void fadePlayerToToolbar(float slideOffset) {
+        View view = getView();
+        if (view == null) {
+            return;
+        }
         float playerFadeProgress = Math.max(0.0f, Math.min(0.2f, slideOffset - 0.2f)) / 0.2f;
-        View player = getView().findViewById(R.id.playerFragment);
+        View player = view.findViewById(R.id.playerFragment);
         player.setAlpha(1 - playerFadeProgress);
         player.setVisibility(playerFadeProgress > 0.99f ? View.INVISIBLE : View.VISIBLE);
         float toolbarFadeProgress = Math.max(0.0f, Math.min(0.2f, slideOffset - 0.6f)) / 0.2f;

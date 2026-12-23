@@ -155,7 +155,9 @@ public class EpisodeItemViewHolder extends RecyclerView.ViewHolder {
         duration.setContentDescription(activity.getString(R.string.chapter_duration,
                 Converter.getDurationStringLocalized(activity, media.getDuration())));
         if (PlaybackStatus.isPlaying(item.getMedia()) || item.isInProgress()) {
-            int progress = (int) (100.0 * media.getPosition() / media.getDuration());
+            int progress = media.getDuration() > 0
+                    ? (int) (100.0 * media.getPosition() / media.getDuration())
+                    : 0;
             int remainingTime = Math.max(media.getDuration() - media.getPosition(), 0);
             progressBar.setProgress(progress);
             position.setText(Converter.getDurationStringLong(media.getPosition()));
@@ -251,10 +253,12 @@ public class EpisodeItemViewHolder extends RecyclerView.ViewHolder {
     }
 
     public void notifyPlaybackPositionUpdated(PlaybackPositionEvent event) {
-        progressBar.setProgress((int) (100.0 * event.getPosition() / event.getDuration()));
+        if (event.getDuration() > 0) {
+            progressBar.setProgress((int) (100.0 * event.getPosition() / event.getDuration()));
+            duration.setVisibility(View.VISIBLE);
+        }
         position.setText(Converter.getDurationStringLong(event.getPosition()));
         updateDuration(event);
-        duration.setVisibility(View.VISIBLE); // Even if the duration was previously unknown, it is now known
     }
 
     /**

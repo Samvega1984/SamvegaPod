@@ -634,6 +634,9 @@ public class Media3PlaybackService extends MediaLibraryService {
 
         @Override
         public void onPlayWhenReadyChanged(boolean playWhenReady, int reason) {
+            if (!playWhenReady) {
+                cancelStreamRetry();
+            }
             PlaybackServiceInterface.isPlaying = !Util.shouldShowPlayButton(player);
             updatePlaybackPreferences();
         }
@@ -722,7 +725,7 @@ public class Media3PlaybackService extends MediaLibraryService {
                 streamRetryDisposable = Completable.timer(delayMs, TimeUnit.MILLISECONDS)
                         .observeOn(AndroidSchedulers.mainThread())
                         .subscribe(() -> {
-                            if (player != null && currentPlayable != null) {
+                            if (player != null && currentPlayable != null && player.getPlayWhenReady()) {
                                 player.prepare();
                                 player.play();
                             }
@@ -1092,8 +1095,11 @@ public class Media3PlaybackService extends MediaLibraryService {
                         return;
                     }
                     switchToPlayable(pair.first);
+                    long startPositionMs = SkipUtils.skipIntroIfNecessary(this, pair.first);
+                    startPositionMs = RewindAfterPauseUtils.calculatePositionWithRewind(
+                            (int) startPositionMs, pair.first.getLastPlayedTimeStatistics());
                     player.setPlayWhenReady(true);
-                    player.setMediaItem(pair.second, SkipUtils.skipIntroIfNecessary(this, pair.first));
+                    player.setMediaItem(pair.second, startPositionMs);
                     player.prepare();
                     loadChaptersOfCurrentPlayable();
                 }, error -> Log.e(TAG, "Failed to play upcoming queue item", error));
@@ -1659,7 +1665,10 @@ public class Media3PlaybackService extends MediaLibraryService {
             currentPlayable.getItem().getFeed().getPreferences()
                     .setVolumeAdaptionSetting(event.getVolumeAdaptionSetting());
             volumeAdaptionFactor = resolveEffectiveVolumeAdaption(
-                    currentPlayable, UserPreferences.getGlobalVolumeAdaption()).getAdaptionFactor();
+                    currentPlayable,
+                    UserPreferences.getGlobalVolumeAdaption(),
+                    UserPreferences.getAndroidAutoCarVolumeAdaption(),
+                    isAndroidAutoConnected()).getAdaptionFactor();
             applyVolumeAdaption(1.0f);
         }
     }

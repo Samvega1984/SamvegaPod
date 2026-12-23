@@ -12,6 +12,7 @@ import androidx.media3.session.CommandButton;
 import androidx.media3.session.LibraryResult;
 import androidx.media3.session.MediaLibraryService;
 import androidx.media3.session.MediaSession;
+import androidx.media3.session.SessionError;
 import com.google.common.collect.ImmutableList;
 import de.danoeh.antennapod.model.feed.Chapter;
 import de.danoeh.antennapod.model.feed.Feed;
@@ -609,6 +610,56 @@ public class MediaLibrarySessionCallbackTest {
                 session, controllerInfo, Collections.singletonList(structuredVoice), C.INDEX_UNSET, C.TIME_UNSET)
                 .get(5, TimeUnit.SECONDS);
         assertEquals(1, structuredRes.mediaItems.size());
+    }
+
+    @Test
+    @UnstableApi
+    public void missingAndMalformedFeedIdsAndMissingMediaHandledSafely() throws Exception {
+        LibraryResult<ImmutableList<MediaItem>> missingFeedChildren = callback.onGetChildren(
+                librarySession, controllerInfo, MediaItemAdapter.MEDIA_ID_FEED_PREFIX + "999999", 0, 20, null)
+                .get(5, TimeUnit.SECONDS);
+        assertNotNull(missingFeedChildren.value);
+        assertTrue(missingFeedChildren.value.isEmpty());
+
+        LibraryResult<ImmutableList<MediaItem>> malformedFeedChildren = callback.onGetChildren(
+                librarySession, controllerInfo, MediaItemAdapter.MEDIA_ID_FEED_PREFIX + "abc", 0, 20, null)
+                .get(5, TimeUnit.SECONDS);
+        assertNotNull(malformedFeedChildren.value);
+        assertTrue(malformedFeedChildren.value.isEmpty());
+
+        LibraryResult<MediaItem> missingFeedItem = callback.onGetItem(
+                librarySession, controllerInfo, MediaItemAdapter.MEDIA_ID_FEED_PREFIX + "999999")
+                .get(5, TimeUnit.SECONDS);
+        assertEquals(SessionError.ERROR_BAD_VALUE, missingFeedItem.resultCode);
+
+        List<String> items = Arrays.asList("a", "b", "c");
+        assertTrue(MediaLibrarySessionCallback.paginate(items, Integer.MAX_VALUE, 50).isEmpty());
+
+        Feed feed = new Feed("https://example.com/clamp.xml", null, "Clamp Show");
+        feed.setItems(new ArrayList<>());
+        FeedItem item = new FeedItem();
+        item.setItemIdentifier("clamp-ep");
+        item.setTitle("Clamp Ep");
+        FeedMedia media = new FeedMedia(item, "https://example.com/clamp.mp3", 100, "audio/mpeg");
+        media.setDuration(60_000);
+        item.setMedia(media);
+        item.setFeed(feed);
+        feed.getItems().add(item);
+        FeedMedia savedMedia = FeedDatabaseWriter.updateFeed(context, feed, false).getItems().get(0).getMedia();
+        MediaItem chapterItem = MediaItemAdapter.fromChapter(
+                context, savedMedia.getId(),
+                new Chapter(900_000, "Past End", null, null), 0, null);
+        MediaSession.MediaItemsWithStartPosition chapterResult = callback.onSetMediaItems(
+                session, controllerInfo, Collections.singletonList(chapterItem), 0, C.TIME_UNSET)
+                .get(5, TimeUnit.SECONDS);
+        assertEquals(1, chapterResult.mediaItems.size());
+        assertEquals(60_000L, chapterResult.startPositionMs);
+
+        MediaItem missingMedia = MediaItemAdapter.fromMediaIdStub(999_999L);
+        MediaSession.MediaItemsWithStartPosition missingMediaResult = callback.onSetMediaItems(
+                session, controllerInfo, Collections.singletonList(missingMedia), 0, C.TIME_UNSET)
+                .get(5, TimeUnit.SECONDS);
+        assertTrue(missingMediaResult.mediaItems.isEmpty());
     }
 
     private MediaItem findByTitle(List<MediaItem> items, String title) {

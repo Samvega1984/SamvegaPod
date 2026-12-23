@@ -82,7 +82,7 @@ public class ExternalPlayerFragment extends Fragment {
         float swipeDistanceThreshold = SWIPE_DISTANCE_THRESHOLD_DP * getResources().getDisplayMetrics().density;
         miniPlayerCard.setOnClickListener(v -> {
             Log.d(TAG, "layoutInfo was clicked");
-            if (currentMedia != null) {
+            if (currentMedia != null && getActivity() instanceof MainActivity) {
                 v.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK);
                 ((MainActivity) getActivity()).getBottomSheet().setState(BottomSheetBehavior.STATE_EXPANDED);
             }
@@ -131,7 +131,9 @@ public class ExternalPlayerFragment extends Fragment {
                 PlaybackController.bindToMedia3Service(getContext(), controller -> controller.pause());
             } else {
                 new PlaybackServiceStarter(getContext(), currentMedia).start();
-                if (currentMedia != null && currentMedia.getMediaType() == MediaType.VIDEO) {
+                if (currentMedia != null
+                        && currentMedia.getMediaType() == MediaType.VIDEO
+                        && getActivity() instanceof MainActivity) {
                     ((MainActivity) getActivity()).getBottomSheet().setState(BottomSheetBehavior.STATE_EXPANDED);
                 }
             }
@@ -141,7 +143,7 @@ public class ExternalPlayerFragment extends Fragment {
 
     private void performFastForward(View v) {
         final FeedMedia media = currentMedia;
-        if (media == null) {
+        if (media == null || getContext() == null) {
             return;
         }
         v.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK);
@@ -149,15 +151,18 @@ public class ExternalPlayerFragment extends Fragment {
             if (controller.getCurrentMediaItem() != null) {
                 controller.seekForward();
             } else {
-                seekWithoutPlaybackService(media, Math.min(media.getDuration(),
-                        media.getPosition() + UserPreferences.getFastForwardSecs() * 1000));
+                int target = media.getPosition() + UserPreferences.getFastForwardSecs() * 1000;
+                if (media.getDuration() > 0) {
+                    target = Math.min(media.getDuration(), target);
+                }
+                seekWithoutPlaybackService(media, target);
             }
         });
     }
 
     private void performRewind(View v) {
         final FeedMedia media = currentMedia;
-        if (media == null) {
+        if (media == null || getContext() == null) {
             return;
         }
         v.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK);
@@ -188,6 +193,9 @@ public class ExternalPlayerFragment extends Fragment {
     public void onStop() {
         super.onStop();
         EventBus.getDefault().unregister(this);
+        if (disposable != null) {
+            disposable.dispose();
+        }
     }
 
     @Subscribe(threadMode = ThreadMode.MAIN)
@@ -197,7 +205,7 @@ public class ExternalPlayerFragment extends Fragment {
 
     @Subscribe(threadMode = ThreadMode.MAIN)
     public void onPositionObserverUpdate(PlaybackPositionEvent event) {
-        if (event.getPosition() == FeedMedia.INVALID_TIME || event.getDuration() == FeedMedia.INVALID_TIME) {
+        if (event.getPosition() == FeedMedia.INVALID_TIME || event.getDuration() <= 0) {
             return;
         }
         progressBar.setProgress((int) ((double) event.getPosition() / event.getDuration() * 100));
@@ -205,7 +213,8 @@ public class ExternalPlayerFragment extends Fragment {
 
     @Subscribe(threadMode = ThreadMode.MAIN)
     public void onPlaybackServiceChanged(PlaybackServiceEvent event) {
-        if (event.action == PlaybackServiceEvent.Action.SERVICE_SHUT_DOWN) {
+        if (event.action == PlaybackServiceEvent.Action.SERVICE_SHUT_DOWN
+                && getActivity() instanceof MainActivity) {
             ((MainActivity) getActivity()).setPlayerVisible(false);
         }
     }
@@ -231,11 +240,15 @@ public class ExternalPlayerFragment extends Fragment {
                 .observeOn(AndroidSchedulers.mainThread())
                 .subscribe(this::updateUi,
                         error -> Log.e(TAG, Log.getStackTraceString(error)),
-                        () -> ((MainActivity) getActivity()).setPlayerVisible(false));
+                        () -> {
+                            if (getActivity() instanceof MainActivity) {
+                                ((MainActivity) getActivity()).setPlayerVisible(false);
+                            }
+                        });
     }
 
     private void updateUi(FeedMedia media) {
-        if (media == null) {
+        if (media == null || !(getActivity() instanceof MainActivity)) {
             return;
         }
         currentMedia = media;

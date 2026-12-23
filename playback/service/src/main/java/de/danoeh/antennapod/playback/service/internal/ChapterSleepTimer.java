@@ -7,6 +7,7 @@ import de.danoeh.antennapod.event.playback.PlaybackPositionEvent;
 import de.danoeh.antennapod.event.playback.SleepTimerUpdatedEvent;
 import de.danoeh.antennapod.model.feed.Chapter;
 import de.danoeh.antennapod.model.playback.TimerValue;
+import de.danoeh.antennapod.storage.preferences.PlaybackPreferences;
 import org.greenrobot.eventbus.EventBus;
 
 import java.util.List;
@@ -16,6 +17,7 @@ public class ChapterSleepTimer extends ClockSleepTimer {
     private final ChapterProvider chapterProvider;
     private long targetChapterEndMs = C.TIME_UNSET;
     private boolean targetIsEndOfEpisode = false;
+    private long targetMediaId = PlaybackPreferences.NO_MEDIA_PLAYING;
 
     public interface ChapterProvider {
         @Nullable
@@ -38,6 +40,7 @@ public class ChapterSleepTimer extends ClockSleepTimer {
         super.updateRemainingTime(waitingTimeOrEpisodes);
         targetChapterEndMs = C.TIME_UNSET;
         targetIsEndOfEpisode = false;
+        targetMediaId = PlaybackPreferences.NO_MEDIA_PLAYING;
     }
 
     @Override
@@ -45,6 +48,12 @@ public class ChapterSleepTimer extends ClockSleepTimer {
         long chaptersLeft = getTimeLeft().getDisplayValue();
         if (chaptersLeft <= 0 || event.getDuration() <= 0) {
             return;
+        }
+        long currentMediaId = PlaybackPreferences.getCurrentlyPlayingFeedMediaId();
+        if (currentMediaId != targetMediaId) {
+            targetMediaId = currentMediaId;
+            targetChapterEndMs = C.TIME_UNSET;
+            targetIsEndOfEpisode = false;
         }
         if (targetChapterEndMs == C.TIME_UNSET) {
             List<Chapter> chapters = chapterProvider.getChapters();

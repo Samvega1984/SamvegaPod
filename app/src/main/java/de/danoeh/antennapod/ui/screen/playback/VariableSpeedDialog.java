@@ -183,7 +183,7 @@ public class VariableSpeedDialog extends BottomSheetDialogFragment {
             DBWriter.setFeedPreferences(prefs);
             EventBus.getDefault().post(new SpeedPresetChangedEvent(
                     prefs.getFeedPlaybackSpeed(), feed.getId(), prefs.getFeedSkipSilence()));
-        } else {
+        } else if (getContext() != null) {
             UserPreferences.setPlaybackSpeed(speed);
             PlaybackController.bindToMedia3Service(getContext(),
                     controller -> controller.setPlaybackSpeed(speed));
@@ -212,18 +212,25 @@ public class VariableSpeedDialog extends BottomSheetDialogFragment {
             }
             if (checkedId == R.id.scope_global) {
                 FeedPreferences prefs = currentFeed.getPreferences();
-                boolean changed = false;
-                if (prefs.getFeedPlaybackSpeed() != FeedPreferences.SPEED_USE_GLOBAL
-                        || prefs.getFeedSkipSilence() != FeedPreferences.SkipSilence.GLOBAL) {
+                boolean speedOrSilenceChanged = prefs.getFeedPlaybackSpeed() != FeedPreferences.SPEED_USE_GLOBAL
+                        || prefs.getFeedSkipSilence() != FeedPreferences.SkipSilence.GLOBAL;
+                boolean volumeChanged = prefs.getVolumeAdaptionSetting() != VolumeAdaptionSetting.OFF;
+                if (speedOrSilenceChanged || volumeChanged) {
                     prefs.setFeedPlaybackSpeed(FeedPreferences.SPEED_USE_GLOBAL);
                     prefs.setFeedSkipSilence(FeedPreferences.SkipSilence.GLOBAL);
+                    prefs.setVolumeAdaptionSetting(VolumeAdaptionSetting.OFF);
                     DBWriter.setFeedPreferences(prefs);
-                    EventBus.getDefault().post(new SpeedPresetChangedEvent(
-                            prefs.getFeedPlaybackSpeed(), currentFeed.getId(), prefs.getFeedSkipSilence()));
-                    changed = true;
+                    if (speedOrSilenceChanged) {
+                        EventBus.getDefault().post(new SpeedPresetChangedEvent(
+                                prefs.getFeedPlaybackSpeed(), currentFeed.getId(), prefs.getFeedSkipSilence()));
+                    }
+                    if (volumeChanged) {
+                        EventBus.getDefault().post(new VolumeAdaptionChangedEvent(
+                                VolumeAdaptionSetting.OFF, currentFeed.getId()));
+                    }
                 }
                 updatingUi = true;
-                if (changed) {
+                if (speedOrSilenceChanged) {
                     updateSpeed(new SpeedChangedEvent(UserPreferences.getPlaybackSpeed()));
                     updateSkipSilence(UserPreferences.isSkipSilence());
                 }
@@ -262,7 +269,7 @@ public class VariableSpeedDialog extends BottomSheetDialogFragment {
                 prefs.setVolumeAdaptionSetting(setting);
                 DBWriter.setFeedPreferences(prefs);
                 EventBus.getDefault().post(new VolumeAdaptionChangedEvent(setting, currentFeed.getId()));
-            } else {
+            } else if (getContext() != null) {
                 UserPreferences.setGlobalVolumeAdaption(setting);
                 PlaybackController.bindToMedia3Service(getContext(), mediaController ->
                         mediaController.sendCustomCommand(
@@ -276,10 +283,12 @@ public class VariableSpeedDialog extends BottomSheetDialogFragment {
         voiceBoostCheckbox.setOnClickListener(v -> {
             boolean isChecked = voiceBoostCheckbox.isChecked();
             UserPreferences.setVoiceBoostEnabled(isChecked);
-            PlaybackController.bindToMedia3Service(getContext(), mediaController ->
-                    mediaController.sendCustomCommand(
-                            MediaLibrarySessionCallback.SESSION_COMMAND_AUDIO_EFFECTS_CHANGED,
-                            Bundle.EMPTY));
+            if (getContext() != null) {
+                PlaybackController.bindToMedia3Service(getContext(), mediaController ->
+                        mediaController.sendCustomCommand(
+                                MediaLibrarySessionCallback.SESSION_COMMAND_AUDIO_EFFECTS_CHANGED,
+                                Bundle.EMPTY));
+            }
         });
 
         skipSilenceCheckbox = root.findViewById(R.id.skipSilence);
@@ -293,7 +302,7 @@ public class VariableSpeedDialog extends BottomSheetDialogFragment {
                 DBWriter.setFeedPreferences(prefs);
                 EventBus.getDefault().post(new SpeedPresetChangedEvent(
                         prefs.getFeedPlaybackSpeed(), currentFeed.getId(), prefs.getFeedSkipSilence()));
-            } else {
+            } else if (getContext() != null) {
                 UserPreferences.setSkipSilence(isChecked);
                 PlaybackController.bindToMedia3Service(getContext(), mediaController ->
                         mediaController.sendCustomCommand(MediaLibrarySessionCallback.SESSION_COMMAND_SKIP_SILENCE,

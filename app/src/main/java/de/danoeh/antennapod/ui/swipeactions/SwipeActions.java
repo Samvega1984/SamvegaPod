@@ -201,6 +201,9 @@ public class SwipeActions extends ItemTouchHelper.SimpleCallback implements Life
 
         //Limit swipe if it's not removed
         int maxMovement = recyclerView.getWidth() * 2 / 5;
+        if (maxMovement <= 0) {
+            return;
+        }
         float sign = dx > 0 ? 1 : -1;
         float limitMovement = Math.min(maxMovement, sign * dx);
         float displacementPercentage = limitMovement / maxMovement;

@@ -19,7 +19,9 @@ public final class UpNextQueueTimeline extends Timeline {
     }
 
     private boolean isExtended() {
-        return baseTimeline.getWindowCount() == 1 && !upcomingItems.isEmpty();
+        return baseTimeline.getWindowCount() == 1
+                && baseTimeline.getPeriodCount() == 1
+                && !upcomingItems.isEmpty();
     }
 
     @Override
