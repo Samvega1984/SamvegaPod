@@ -123,7 +123,7 @@ public class ItemFragment extends Fragment {
                 return;
             }
             PlaybackController.bindToMedia3Service(getActivity(), controller -> {
-                if (item.getMedia() != null && controller.getCurrentMediaItem() != null
+                if (item != null && item.getMedia() != null && controller.getCurrentMediaItem() != null
                         && ("" + item.getMedia().getId()).equals(controller.getCurrentMediaItem().mediaId)) {
                     controller.seekTo(time);
                 } else {
@@ -219,6 +219,9 @@ public class ItemFragment extends Fragment {
     @Override
     public void onStop() {
         super.onStop();
+        if (disposable != null) {
+            disposable.dispose();
+        }
         EventBus.getDefault().unregister(this);
     }
 
@@ -336,13 +339,13 @@ public class ItemFragment extends Fragment {
     }
 
     private void openPodcast() {
-        if (item == null) {
+        if (item == null || item.getFeed() == null) {
             return;
         }
         if (item.getFeed().getState() == Feed.STATE_NOT_SUBSCRIBED) {
             startActivity(new OnlineFeedviewActivityStarter(getContext(), item.getFeed().getDownloadUrl())
                     .getIntent());
-        } else {
+        } else if (getActivity() instanceof MainActivity) {
             Fragment fragment = FeedItemlistFragment.newInstance(item.getFeedId());
             ((MainActivity) getActivity()).loadChildFragment(fragment);
         }

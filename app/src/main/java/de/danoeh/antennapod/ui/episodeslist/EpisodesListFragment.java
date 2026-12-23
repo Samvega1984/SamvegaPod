@@ -351,6 +351,9 @@ public abstract class EpisodesListFragment extends Fragment
 
     @Subscribe(threadMode = ThreadMode.MAIN)
     public void onEventMainThread(PlaybackPositionEvent event) {
+        if (listAdapter == null || recyclerView == null) {
+            return;
+        }
         for (int i = 0; i < listAdapter.getItemCount(); i++) {
             EpisodeItemViewHolder holder = (EpisodeItemViewHolder) recyclerView.findViewHolderForAdapterPosition(i);
             if (holder != null && holder.isPlayingItem()) {
@@ -370,7 +373,9 @@ public abstract class EpisodesListFragment extends Fragment
                 recyclerView.smoothScrollToPosition(0);
                 break;
             case KeyEvent.KEYCODE_B:
-                recyclerView.smoothScrollToPosition(listAdapter.getItemCount() - 1);
+                if (listAdapter != null && listAdapter.getItemCount() > 0) {
+                    recyclerView.smoothScrollToPosition(listAdapter.getItemCount() - 1);
+                }
                 break;
             default:
                 break;
@@ -415,6 +420,9 @@ public abstract class EpisodesListFragment extends Fragment
                             }
                             updateToolbar();
                         }, error -> {
+                            if (progressBar != null) {
+                                progressBar.setVisibility(View.GONE);
+                            }
                             listAdapter.setDummyViews(0);
                             listAdapter.updateItems(Collections.emptyList());
                             Log.e(TAG, Log.getStackTraceString(error));

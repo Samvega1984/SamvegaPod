@@ -39,9 +39,15 @@ public class FeedFilter implements Serializable {
     private List<String> parseTerms(String filter) {
         // from http://stackoverflow.com/questions/7804335/split-string-on-spaces-in-java-except-if-between-quotes-i-e-treat-hello-wor
         List<String> list = new ArrayList<>();
+        if (filter == null) {
+            return list;
+        }
         Matcher m = Pattern.compile("([^\"]\\S*|\".+?\")\\s*").matcher(filter);
         while (m.find()) {
-            list.add(m.group(1).replace("\"", ""));
+            String term = m.group(1).replace("\"", "").trim();
+            if (!term.isEmpty()) {
+                list.add(term);
+            }
         }
         return list;
     }
@@ -70,7 +76,7 @@ public class FeedFilter implements Serializable {
         }
 
         // check using lowercase so the users don't have to worry about case.
-        String title = item.getTitle().toLowerCase(Locale.getDefault());
+        String title = item.getTitle() != null ? item.getTitle().toLowerCase(Locale.getDefault()) : "";
 
         // if it's explicitly excluded, it shouldn't be autodownloaded
         // even if it has include terms
@@ -95,7 +101,7 @@ public class FeedFilter implements Serializable {
 
         // if they only set minimal duration filter and arrived here, autodownload
         // should happen
-        if (hasMinimalDurationFilter()) {
+        if (!hasIncludeFilter() && hasMinimalDurationFilter()) {
             return true;
         }
 
@@ -137,11 +143,11 @@ public class FeedFilter implements Serializable {
     }
 
     public boolean hasIncludeFilter() {
-        return includeFilter.length() > 0;
+        return includeFilter != null && !includeFilter.trim().isEmpty();
     }
 
     public boolean hasExcludeFilter() {
-        return excludeFilter.length() > 0;
+        return excludeFilter != null && !excludeFilter.trim().isEmpty();
     }
 
     public boolean hasMinimalDurationFilter() {

@@ -86,12 +86,9 @@ public class AutomaticDownloadAlgorithm {
                         UserPreferences.getEpisodeCacheSize() == UserPreferences.EPISODE_CACHE_SIZE_UNLIMITED;
                 int episodeCacheSize = UserPreferences.getEpisodeCacheSize();
 
-                int episodeSpaceLeft;
-                if (cacheIsUnlimited || episodeCacheSize >= downloadedEpisodes + autoDownloadableEpisodes) {
-                    episodeSpaceLeft = autoDownloadableEpisodes;
-                } else {
-                    episodeSpaceLeft = episodeCacheSize - (downloadedEpisodes - deletedEpisodes);
-                }
+                int episodeSpaceLeft = computeEpisodeSpaceLeft(
+                        cacheIsUnlimited, episodeCacheSize, downloadedEpisodes,
+                        deletedEpisodes, autoDownloadableEpisodes);
 
                 List<FeedItem> itemsToDownload = candidates.subList(0, episodeSpaceLeft);
                 if (!itemsToDownload.isEmpty()) {
@@ -105,6 +102,16 @@ public class AutomaticDownloadAlgorithm {
         };
     }
 
+    static int computeEpisodeSpaceLeft(boolean cacheIsUnlimited, int episodeCacheSize,
+                                       int downloadedEpisodes, int deletedEpisodes,
+                                       int autoDownloadableEpisodes) {
+        if (cacheIsUnlimited || episodeCacheSize >= downloadedEpisodes + autoDownloadableEpisodes) {
+            return Math.max(0, autoDownloadableEpisodes);
+        }
+        return Math.max(0, Math.min(autoDownloadableEpisodes,
+                episodeCacheSize - (downloadedEpisodes - deletedEpisodes)));
+    }
+
     /**
      * @return true if the device is charging
      */
@@ -112,6 +119,9 @@ public class AutomaticDownloadAlgorithm {
         // from http://developer.android.com/training/monitoring-device-state/battery-monitoring.html
         IntentFilter intentFilter = new IntentFilter(Intent.ACTION_BATTERY_CHANGED);
         Intent batteryStatus = context.registerReceiver(null, intentFilter);
+        if (batteryStatus == null) {
+            return false;
+        }
 
         int status = batteryStatus.getIntExtra(BatteryManager.EXTRA_STATUS, -1);
         return (status == BatteryManager.BATTERY_STATUS_CHARGING

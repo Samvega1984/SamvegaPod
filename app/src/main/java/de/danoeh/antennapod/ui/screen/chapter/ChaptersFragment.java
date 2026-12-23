@@ -75,6 +75,9 @@ public class ChaptersFragment extends AppCompatDialogFragment {
 
         adapter = new ChaptersListAdapter(getActivity(), pos -> {
             Chapter chapter = adapter.getItem(pos);
+            if (chapter == null || media == null) {
+                return;
+            }
             new PlaybackServiceStarter(getActivity(), media).withStartPosition(chapter.getStart()).start();
             updateChapterSelection(pos, true);
         });
@@ -114,7 +117,9 @@ public class ChaptersFragment extends AppCompatDialogFragment {
     @Subscribe(threadMode = ThreadMode.MAIN)
     public void onEventMainThread(PlaybackPositionEvent event) {
         updateChapterSelection(getCurrentChapter(media, event.getPosition()), false);
-        adapter.notifyTimeChanged(event.getPosition());
+        if (adapter != null) {
+            adapter.notifyTimeChanged(event.getPosition());
+        }
     }
 
     private int getCurrentChapter(FeedMedia media, int position) {
@@ -149,9 +154,12 @@ public class ChaptersFragment extends AppCompatDialogFragment {
         if (adapter == null) {
             return;
         }
-        if (media.getChapters() != null && media.getChapters().size() == 0) {
-            dismiss();
-            Toast.makeText(getContext(), R.string.no_chapters_label, Toast.LENGTH_LONG).show();
+        if (media.getChapters() != null && media.getChapters().isEmpty()) {
+            if (getContext() != null) {
+                Toast.makeText(getContext(), R.string.no_chapters_label, Toast.LENGTH_LONG).show();
+            }
+            dismissAllowingStateLoss();
+            return;
         } else {
             progressBar.setVisibility(View.GONE);
         }

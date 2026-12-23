@@ -3,8 +3,6 @@ package de.danoeh.antennapod.ui.screen.playback.audio;
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Paint;
-import android.os.Handler;
-import android.os.Looper;
 import android.util.AttributeSet;
 import de.danoeh.antennapod.R;
 import de.danoeh.antennapod.ui.common.ThemeUtils;
@@ -22,6 +20,10 @@ public class ChapterSeekBar extends androidx.appcompat.widget.AppCompatSeekBar {
     private boolean isHighlighted = false;
     private final Paint paintBackground = new Paint();
     private final Paint paintProgressPrimary = new Paint();
+    private final Runnable clearHighlightRunnable = () -> {
+        isHighlighted = false;
+        invalidate();
+    };
 
     public ChapterSeekBar(Context context) {
         super(context);
@@ -66,13 +68,8 @@ public class ChapterSeekBar extends androidx.appcompat.widget.AppCompatSeekBar {
 
     public void highlightCurrentChapter() {
         isHighlighted = true;
-        new Handler(Looper.getMainLooper()).postDelayed(new Runnable() {
-            @Override
-            public void run() {
-                isHighlighted = false;
-                invalidate();
-            }
-        }, 1000);
+        removeCallbacks(clearHighlightRunnable);
+        postDelayed(clearHighlightRunnable, 1000);
     }
 
     @Override
@@ -81,8 +78,9 @@ public class ChapterSeekBar extends androidx.appcompat.widget.AppCompatSeekBar {
         top = center - density * 1.5f;
         bottom = center + density * 1.5f;
         width = (float) (getRight() - getPaddingRight() - getLeft() - getPaddingLeft());
-        progressSecondary = getSecondaryProgress() / (float) getMax() * width;
-        progressPrimary = getProgress() / (float) getMax() * width;
+        int max = getMax();
+        progressSecondary = max > 0 ? getSecondaryProgress() / (float) max * width : 0f;
+        progressPrimary = max > 0 ? getProgress() / (float) max * width : 0f;
 
         if (dividerPos == null) {
             drawProgress(canvas);
@@ -127,7 +125,7 @@ public class ChapterSeekBar extends androidx.appcompat.widget.AppCompatSeekBar {
             }
 
             if (right < progressPrimary) {
-                currChapter = i + 1;
+                currChapter = Math.min(i + 1, dividerPos.length - 1);
                 canvas.drawRect(left, top, right, bottom, paintProgressPrimary);
             } else if (isHighlighted || isPressed()) {
                 canvas.drawRect(leftCurr, topExpanded, rightCurr, bottomExpanded, paintBackground);
@@ -142,7 +140,9 @@ public class ChapterSeekBar extends androidx.appcompat.widget.AppCompatSeekBar {
     private void drawThumb(Canvas canvas) {
         final int saveCount = canvas.save();
         canvas.translate(getPaddingLeft() - getThumbOffset(), getPaddingTop());
-        getThumb().draw(canvas);
+        if (getThumb() != null) {
+            getThumb().draw(canvas);
+        }
         canvas.restoreToCount(saveCount);
     }
 }

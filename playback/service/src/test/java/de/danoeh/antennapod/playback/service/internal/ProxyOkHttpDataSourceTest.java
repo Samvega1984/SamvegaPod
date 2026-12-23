@@ -4,7 +4,10 @@ import android.net.Uri;
 import androidx.annotation.OptIn;
 import androidx.media3.common.C;
 import androidx.media3.common.util.UnstableApi;
+import androidx.media3.datasource.DataSource;
 import androidx.media3.datasource.DataSpec;
+import androidx.media3.datasource.HttpDataSource;
+import androidx.media3.datasource.TransferListener;
 import de.danoeh.antennapod.model.download.ProxyConfig;
 import okhttp3.OkHttpClient;
 import okhttp3.Protocol;
@@ -25,11 +28,13 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.fail;
 
 @RunWith(RobolectricTestRunner.class)
 @OptIn(markerClass = UnstableApi.class)
@@ -121,5 +126,78 @@ public class ProxyOkHttpDataSourceTest {
         assertEquals("\"abc\"", receivedHeaders.get("if-range"));
         assertEquals("SamvegaPod-Test/1.0", receivedHeaders.get("user-agent"));
         assertEquals("Bearer token", receivedHeaders.get("authorization"));
+    }
+
+    @Test
+    public void endsTransferWhenSkipFullyFailsOnShort200Response() throws Exception {
+        byte[] body = "short".getBytes(StandardCharsets.UTF_8);
+        AtomicBoolean transferStarted = new AtomicBoolean(false);
+        AtomicBoolean transferEnded = new AtomicBoolean(false);
+
+        try (ServerSocket serverSocket = new ServerSocket(0, 1, InetAddress.getByName("127.0.0.1"))) {
+            int port = serverSocket.getLocalPort();
+            Thread serverThread = new Thread(() -> {
+                try (Socket client = serverSocket.accept()) {
+                    BufferedReader reader = new BufferedReader(
+                            new InputStreamReader(client.getInputStream(), StandardCharsets.US_ASCII));
+                    String line;
+                    while ((line = reader.readLine()) != null && !line.isEmpty()) {
+                        continue;
+                    }
+                    String response = "HTTP/1.1 200 OK\r\n"
+                            + "Content-Length: " + body.length + "\r\n"
+                            + "Connection: close\r\n\r\n";
+                    OutputStream out = client.getOutputStream();
+                    out.write(response.getBytes(StandardCharsets.US_ASCII));
+                    out.write(body);
+                    out.flush();
+                } catch (Exception ignored) {
+                    return;
+                }
+            });
+            serverThread.start();
+
+            OkHttpClient client = new OkHttpClient.Builder()
+                    .proxy(new Proxy(Proxy.Type.HTTP, new InetSocketAddress("127.0.0.1", port)))
+                    .protocols(Collections.singletonList(Protocol.HTTP_1_1))
+                    .build();
+
+            ProxyOkHttpDataSource dataSource = new ProxyOkHttpDataSource.Factory(client).createDataSource();
+            dataSource.addTransferListener(new TransferListener() {
+                @Override
+                public void onTransferInitializing(DataSource source, DataSpec dataSpec, boolean isNetwork) {
+                }
+
+                @Override
+                public void onTransferStart(DataSource source, DataSpec dataSpec, boolean isNetwork) {
+                    transferStarted.set(true);
+                }
+
+                @Override
+                public void onBytesTransferred(DataSource source, DataSpec dataSpec, boolean isNetwork,
+                                               int bytesTransferred) {
+                }
+
+                @Override
+                public void onTransferEnd(DataSource source, DataSpec dataSpec, boolean isNetwork) {
+                    transferEnded.set(true);
+                }
+            });
+
+            DataSpec dataSpec = new DataSpec.Builder()
+                    .setUri(Uri.parse("http://example.test/audio.mp3"))
+                    .setPosition(100)
+                    .build();
+
+            try {
+                dataSource.open(dataSpec);
+                fail("Expected HttpDataSourceException");
+            } catch (HttpDataSource.HttpDataSourceException expected) {
+                assertTrue(transferStarted.get());
+                assertTrue(transferEnded.get());
+            }
+
+            serverThread.join(5000);
+        }
     }
 }

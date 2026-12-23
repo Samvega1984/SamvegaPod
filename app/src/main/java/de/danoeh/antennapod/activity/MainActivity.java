@@ -434,11 +434,15 @@ public class MainActivity extends CastEnabledActivity implements NavigationToolb
         sheetBehavior.setGestureInsetBottomIgnored(true);
 
         FragmentContainerView playerView = findViewById(R.id.playerFragment);
-        ViewGroup.MarginLayoutParams playerParams = (ViewGroup.MarginLayoutParams) playerView.getLayoutParams();
-        playerParams.setMargins(systemBarInsets.left, 0, systemBarInsets.right, 0);
-        playerView.setLayoutParams(playerParams);
+        if (playerView != null) {
+            ViewGroup.MarginLayoutParams playerParams = (ViewGroup.MarginLayoutParams) playerView.getLayoutParams();
+            playerParams.setMargins(systemBarInsets.left, 0, systemBarInsets.right, 0);
+            playerView.setLayoutParams(playerParams);
+        }
         RelativeLayout playerContent = findViewById(R.id.playerContent);
-        playerContent.setPadding(systemBarInsets.left, systemBarInsets.top, systemBarInsets.right, 0);
+        if (playerContent != null) {
+            playerContent.setPadding(systemBarInsets.left, systemBarInsets.top, systemBarInsets.right, 0);
+        }
     }
 
     public Fragment createFragmentInstance(String tag, Bundle args) {

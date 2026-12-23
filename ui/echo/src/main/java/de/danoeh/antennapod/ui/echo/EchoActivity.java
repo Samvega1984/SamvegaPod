@@ -41,7 +41,7 @@ public class EchoActivity extends AppCompatActivity {
     private long timeLastFrame;
     private Disposable disposable;
     private List<EchoScreen> screens;
-    private EchoScreen currentScreen;
+    private volatile EchoScreen currentScreen;
 
     @SuppressLint("ClickableViewAccessibility")
     @Override
@@ -94,7 +94,10 @@ public class EchoActivity extends AppCompatActivity {
                     if (progressPaused) {
                         return;
                     }
-                    currentScreen.postInvalidate();
+                    EchoScreen screen = currentScreen;
+                    if (screen != null) {
+                        screen.postInvalidate();
+                    }
                     if (progress >= NUM_SCREENS - 0.001f) {
                         return;
                     }
@@ -113,7 +116,9 @@ public class EchoActivity extends AppCompatActivity {
     @Override
     protected void onStop() {
         super.onStop();
-        redrawTimer.dispose();
+        if (redrawTimer != null) {
+            redrawTimer.dispose();
+        }
         if (disposable != null) {
             disposable.dispose();
         }

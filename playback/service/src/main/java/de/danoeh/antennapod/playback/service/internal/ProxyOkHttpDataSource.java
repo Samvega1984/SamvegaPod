@@ -115,7 +115,8 @@ public class ProxyOkHttpDataSource extends BaseDataSource implements HttpDataSou
         int responseCode = response.code();
         Headers responseHeaders = response.headers();
         ResponseBody responseBody = response.body();
-        this.responseByteStream = responseBody != null ? responseBody.byteStream() : null;
+        this.responseByteStream = responseBody.byteStream();
+        long contentLength = responseBody.contentLength();
 
         if (!response.isSuccessful()) {
             if (responseCode == 416) {
@@ -142,7 +143,6 @@ public class ProxyOkHttpDataSource extends BaseDataSource implements HttpDataSou
         if (dataSpec.length != C.LENGTH_UNSET) {
             bytesToRead = dataSpec.length;
         } else {
-            long contentLength = responseBody != null ? responseBody.contentLength() : C.LENGTH_UNSET;
             bytesToRead = contentLength != C.LENGTH_UNSET ? (contentLength - bytesToSkip) : C.LENGTH_UNSET;
         }
 
@@ -152,6 +152,8 @@ public class ProxyOkHttpDataSource extends BaseDataSource implements HttpDataSou
         try {
             skipFully(bytesToSkip, dataSpec);
         } catch (HttpDataSourceException e) {
+            opened = false;
+            transferEnded();
             closeConnectionQuietly();
             throw e;
         }
@@ -254,7 +256,8 @@ public class ProxyOkHttpDataSource extends BaseDataSource implements HttpDataSou
         if (bytesToSkip == 0) {
             return;
         }
-        if (responseByteStream == null) {
+        InputStream stream = this.responseByteStream;
+        if (stream == null) {
             throw new HttpDataSourceException(
                     dataSpec,
                     PlaybackException.ERROR_CODE_IO_READ_POSITION_OUT_OF_RANGE,
@@ -267,7 +270,7 @@ public class ProxyOkHttpDataSource extends BaseDataSource implements HttpDataSou
                     throw new InterruptedIOException();
                 }
                 int readLength = (int) Math.min(bytesToSkip, skipBuffer.length);
-                int read = responseByteStream.read(skipBuffer, 0, readLength);
+                int read = stream.read(skipBuffer, 0, readLength);
                 if (read == -1) {
                     throw new HttpDataSourceException(
                             dataSpec,

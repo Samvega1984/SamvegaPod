@@ -71,6 +71,7 @@ public class ChaptersListAdapter extends RecyclerView.Adapter<ChaptersListAdapte
         } else {
             duration = media.getDuration() - sc.getStart();
         }
+        duration = Math.max(0L, duration);
         holder.duration.setText(context.getString(R.string.chapter_duration,
                 Converter.getDurationStringLocalized(context, (int) duration)));
 
@@ -92,7 +93,7 @@ public class ChaptersListAdapter extends RecyclerView.Adapter<ChaptersListAdapte
         if (position == currentChapterIndex) {
             float density = context.getResources().getDisplayMetrics().density;
             holder.itemView.setBackgroundColor(SurfaceColors.getColorForElevation(context, 32 * density));
-            float progress = ((float) (currentChapterPosition - sc.getStart())) / duration;
+            float progress = duration > 0 ? ((float) (currentChapterPosition - sc.getStart())) / duration : 0f;
             progress = Math.max(progress, CircularProgressBar.MINIMUM_PERCENTAGE);
             progress = Math.min(progress, CircularProgressBar.MAXIMUM_PERCENTAGE);
             holder.progressBar.setPercentage(progress, position);

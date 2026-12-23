@@ -153,4 +153,55 @@ public class FeedFilterTest {
         assertTrue(filter.shouldAutoDownload(download2));
     }
 
+    @Test
+    public void testIncludeWithMinimalDurationFilter() {
+        FeedItem matching = new FeedItem();
+        matching.setTitle("Deep dive episode");
+        FeedMedia matchingMedia = FeedMediaMother.anyFeedMedia();
+        matchingMedia.setDuration((int) TimeUnit.MILLISECONDS.convert(10, TimeUnit.MINUTES));
+        matching.setMedia(matchingMedia);
+
+        FeedItem nonMatching = new FeedItem();
+        nonMatching.setTitle("Weekly news recap");
+        FeedMedia nonMatchingMedia = FeedMediaMother.anyFeedMedia();
+        nonMatchingMedia.setDuration((int) TimeUnit.MILLISECONDS.convert(10, TimeUnit.MINUTES));
+        nonMatching.setMedia(nonMatchingMedia);
+
+        FeedItem shortMatching = new FeedItem();
+        shortMatching.setTitle("Deep dive teaser");
+        FeedMedia shortMedia = FeedMediaMother.anyFeedMedia();
+        shortMedia.setDuration((int) TimeUnit.MILLISECONDS.convert(1, TimeUnit.MINUTES));
+        shortMatching.setMedia(shortMedia);
+
+        FeedFilter filter = new FeedFilter("deep dive", "", 5 * 60);
+
+        assertTrue(filter.hasIncludeFilter());
+        assertTrue(filter.hasMinimalDurationFilter());
+        assertTrue(filter.shouldAutoDownload(matching));
+        assertFalse(filter.shouldAutoDownload(nonMatching));
+        assertFalse(filter.shouldAutoDownload(shortMatching));
+    }
+
+    @Test
+    public void testWhitespaceAndNullTitleHandling() {
+        FeedFilter whitespaceFilter = new FeedFilter("   ", " \t ", 5 * 60);
+        FeedItem longItem = new FeedItem();
+        longItem.setTitle("Regular episode");
+        FeedMedia longMedia = FeedMediaMother.anyFeedMedia();
+        longMedia.setDuration((int) TimeUnit.MILLISECONDS.convert(10, TimeUnit.MINUTES));
+        longItem.setMedia(longMedia);
+
+        assertFalse(whitespaceFilter.hasIncludeFilter());
+        assertFalse(whitespaceFilter.hasExcludeFilter());
+        assertTrue(whitespaceFilter.shouldAutoDownload(longItem));
+
+        FeedFilter nullFilter = new FeedFilter(null, null, -1);
+        FeedItem nullTitleItem = new FeedItem();
+        assertFalse(nullFilter.hasIncludeFilter());
+        assertFalse(nullFilter.hasExcludeFilter());
+        assertTrue(nullFilter.getIncludeFilter().isEmpty());
+        assertTrue(nullFilter.getExcludeFilter().isEmpty());
+        assertTrue(nullFilter.shouldAutoDownload(nullTitleItem));
+    }
+
 }
