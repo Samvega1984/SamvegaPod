@@ -66,37 +66,37 @@
 
                             <com.google.android.material.chip.Chip
                                 android:id="@+id/chipSort"
-                                style="@style/Widget.Material3.Chip.Assist"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:text="@string/sort"
+                                style="@style/Widget.Material3.Chip.Assist"
                                 app:chipIcon="@drawable/ic_sort_24"
                                 app:chipIconVisible="true" />
 
                             <com.google.android.material.chip.Chip
                                 android:id="@+id/chipFilter"
-                                style="@style/Widget.Material3.Chip.Filter"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:text="@string/filter"
+                                style="@style/Widget.Material3.Chip.Filter"
                                 app:chipIcon="@drawable/ic_filter"
                                 app:chipIconVisible="true" />
 
                             <com.google.android.material.chip.Chip
                                 android:id="@+id/chipLayoutToggle"
-                                style="@style/Widget.Material3.Chip.Assist"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:text="@string/subscriptions_view_list"
+                                style="@style/Widget.Material3.Chip.Assist"
                                 app:chipIcon="@drawable/ic_view_list_24"
                                 app:chipIconVisible="true" />
 
                             <com.google.android.material.chip.Chip
                                 android:id="@+id/chipCounter"
-                                style="@style/Widget.Material3.Chip.Filter"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:text="@string/subscriptions_counter_chip" />
+                                android:text="@string/subscriptions_counter_chip"
+                                style="@style/Widget.Material3.Chip.Filter" />
 
                         </com.google.android.material.chip.ChipGroup>
 

@@ -54,7 +54,6 @@
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/tabCover"
-                style="?attr/materialButtonOutlinedStyle"
                 android:layout_width="wrap_content"
                 android:layout_height="36dp"
                 android:insetTop="0dp"
@@ -62,11 +61,11 @@
                 android:minHeight="36dp"
                 android:paddingHorizontal="16dp"
                 android:text="@string/player_tab_cover"
-                android:textSize="13sp" />
+                android:textSize="13sp"
+                style="?attr/materialButtonOutlinedStyle" />
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/tabNotes"
-                style="?attr/materialButtonOutlinedStyle"
                 android:layout_width="wrap_content"
                 android:layout_height="36dp"
                 android:insetTop="0dp"
@@ -74,7 +73,8 @@
                 android:minHeight="36dp"
                 android:paddingHorizontal="16dp"
                 android:text="@string/player_tab_notes"
-                android:textSize="13sp" />
+                android:textSize="13sp"
+                style="?attr/materialButtonOutlinedStyle" />
 
         </com.google.android.material.button.MaterialButtonToggleGroup>
 
