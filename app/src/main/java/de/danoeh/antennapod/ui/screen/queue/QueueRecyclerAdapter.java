@@ -3,6 +3,7 @@ package de.danoeh.antennapod.ui.screen.queue;
 import android.annotation.SuppressLint;
 import android.util.Log;
 import android.view.ContextMenu;
+import android.view.HapticFeedbackConstants;
 import android.view.MenuInflater;
 import android.view.MotionEvent;
 import android.view.View;
@@ -47,6 +48,7 @@ public class QueueRecyclerAdapter extends EpisodeItemListAdapter {
             holder.dragHandle.setOnTouchListener((v1, event) -> {
                 if (event.getActionMasked() == MotionEvent.ACTION_DOWN) {
                     Log.d(TAG, "startDrag()");
+                    v1.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
                     swipeActions.startDrag(holder);
                 }
                 return false;
@@ -57,6 +59,7 @@ public class QueueRecyclerAdapter extends EpisodeItemListAdapter {
                     float factor = isLtr ? 1 : -1;
                     if (factor * event.getX() < factor * 0.5 * v1.getWidth()) {
                         Log.d(TAG, "startDrag()");
+                        v1.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
                         swipeActions.startDrag(holder);
                     } else {
                         Log.d(TAG, "Ignoring drag in right half of the image");

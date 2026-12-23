@@ -1126,4 +1126,9 @@
     <string name="home_favorites_empty_text">Mark episodes as favorites to access them quickly here.</string>
     <string name="drawer_feed_order_custom">Custom order</string>
     <string name="subscriptions_custom_order_saved">Switched to custom order</string>
+    <string name="player_tab_cover">Player</string>
+    <string name="player_tab_notes">Show notes</string>
+    <string name="subscriptions_view_grid">Grid</string>
+    <string name="subscriptions_view_list">List</string>
+    <string name="subscriptions_counter_chip">Badges</string>
 </resources>

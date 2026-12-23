@@ -23,6 +23,7 @@ import androidx.swiperefreshlayout.widget.SwipeRefreshLayout;
 import com.google.android.material.appbar.AppBarLayout;
 import com.google.android.material.appbar.CollapsingToolbarLayout;
 import com.google.android.material.appbar.MaterialToolbar;
+import com.google.android.material.chip.Chip;
 import com.google.android.material.floatingactionbutton.FloatingActionButton;
 import com.google.android.material.snackbar.Snackbar;
 import de.danoeh.antennapod.R;
@@ -31,6 +32,7 @@ import de.danoeh.antennapod.event.FeedItemEvent;
 import de.danoeh.antennapod.event.FeedListUpdateEvent;
 import de.danoeh.antennapod.event.FeedUpdateRunningEvent;
 import de.danoeh.antennapod.model.feed.Feed;
+import de.danoeh.antennapod.model.feed.FeedCounter;
 import de.danoeh.antennapod.model.feed.FeedItemFilter;
 import de.danoeh.antennapod.model.feed.FeedOrder;
 import de.danoeh.antennapod.model.feed.FeedPreferences;
@@ -55,6 +57,7 @@ import org.greenrobot.eventbus.EventBus;
 import org.greenrobot.eventbus.Subscribe;
 import org.greenrobot.eventbus.ThreadMode;
 
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
@@ -68,6 +71,7 @@ public class SubscriptionFragment extends Fragment
     public static final String TAG = "SubscriptionFragment";
     private static final String PREFS = "SubscriptionFragment";
     private static final String PREF_NUM_COLUMNS = "columns";
+    private static final String PREF_LAST_GRID_COLUMNS = "last_grid_columns";
     private static final String PREF_LAST_TAG = "last_tag";
     private static final String KEY_UP_ARROW = "up_arrow";
     private static final String ARGUMENT_STATE = "state";
@@ -86,6 +90,11 @@ public class SubscriptionFragment extends Fragment
     private SubscriptionTagAdapter tagAdapter;
     private EmptyViewHandler emptyView;
     private View feedsFilteredMsg;
+    private View quickControlsScroll;
+    private Chip chipSort;
+    private Chip chipFilter;
+    private Chip chipLayoutToggle;
+    private Chip chipCounter;
     private MaterialToolbar toolbar;
     private SwipeRefreshLayout swipeRefreshLayout;
     private ProgressBar progressBar;
@@ -217,6 +226,12 @@ public class SubscriptionFragment extends Fragment
         });
 
         tagsRecycler = root.findViewById(R.id.tags_recycler);
+        quickControlsScroll = root.findViewById(R.id.quickControlsScroll);
+        chipSort = root.findViewById(R.id.chipSort);
+        chipFilter = root.findViewById(R.id.chipFilter);
+        chipLayoutToggle = root.findViewById(R.id.chipLayoutToggle);
+        chipCounter = root.findViewById(R.id.chipCounter);
+        setupQuickControls();
         tagsRecycler.setLayoutManager(new LinearLayoutManager(getContext(), LinearLayoutManager.HORIZONTAL, false));
         tagsRecycler.addItemDecoration(new ItemOffsetDecoration(getContext(), 4, 0));
         registerForContextMenu(tagsRecycler);
@@ -257,12 +272,66 @@ public class SubscriptionFragment extends Fragment
         }
     }
 
+    private void setupQuickControls() {
+        if (stateToShow == Feed.STATE_ARCHIVED) {
+            quickControlsScroll.setVisibility(View.GONE);
+            return;
+        }
+        chipSort.setOnClickListener(v -> {
+            v.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK);
+            FeedSortDialog.showDialog(requireContext());
+        });
+        chipFilter.setOnClickListener(v -> {
+            v.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK);
+            chipFilter.setChecked(UserPreferences.getSubscriptionsFilter().isEnabled());
+            new SubscriptionsFilterDialog().show(getChildFragmentManager(), "filter");
+        });
+        chipLayoutToggle.setOnClickListener(v -> {
+            v.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK);
+            int currentColumns = prefs.getInt(PREF_NUM_COLUMNS, getDefaultNumOfColumns());
+            int fallbackGrid = getDefaultNumOfColumns() >= 2 ? getDefaultNumOfColumns() : 3;
+            int lastGrid = Math.max(2, prefs.getInt(PREF_LAST_GRID_COLUMNS, fallbackGrid));
+            setColumnNumber(currentColumns == 1 ? lastGrid : 1);
+        });
+        chipCounter.setOnClickListener(v -> {
+            v.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK);
+            chipCounter.setChecked(UserPreferences.getFeedCounterSetting() != FeedCounter.SHOW_NONE);
+            FeedCounterDialog.showDialog(requireContext());
+        });
+        refreshQuickControls();
+    }
+
+    private void refreshQuickControls() {
+        if (quickControlsScroll == null || getContext() == null || stateToShow != Feed.STATE_SUBSCRIBED) {
+            return;
+        }
+        String[] sortValues = getResources().getStringArray(R.array.nav_drawer_feed_order_values);
+        String[] sortOptions = getResources().getStringArray(R.array.nav_drawer_feed_order_options);
+        int sortIndex = Arrays.asList(sortValues).indexOf(String.valueOf(UserPreferences.getFeedOrder().id));
+        if (sortIndex >= 0 && sortIndex < sortOptions.length) {
+            chipSort.setText(sortOptions[sortIndex]);
+        } else {
+            chipSort.setText(R.string.sort);
+        }
+        chipFilter.setChecked(UserPreferences.getSubscriptionsFilter().isEnabled());
+        int columns = prefs.getInt(PREF_NUM_COLUMNS, getDefaultNumOfColumns());
+        if (columns == 1) {
+            chipLayoutToggle.setText(R.string.subscriptions_view_grid);
+            chipLayoutToggle.setChipIconResource(R.drawable.ic_view_grid_24);
+        } else {
+            chipLayoutToggle.setText(R.string.subscriptions_view_list);
+            chipLayoutToggle.setChipIconResource(R.drawable.ic_view_list_24);
+        }
+        chipCounter.setChecked(UserPreferences.getFeedCounterSetting() != FeedCounter.SHOW_NONE);
+    }
+
     private void refreshToolbarState() {
         int columns = prefs.getInt(PREF_NUM_COLUMNS, getDefaultNumOfColumns());
         toolbar.getMenu().findItem(COLUMN_CHECKBOX_IDS[columns - MIN_NUM_COLUMNS]).setChecked(true);
         toolbar.getMenu().findItem(R.id.pref_show_subscription_title).setVisible(columns > 1);
         toolbar.getMenu().findItem(R.id.pref_show_subscription_title)
                 .setChecked(UserPreferences.shouldShowSubscriptionTitle());
+        refreshQuickControls();
     }
 
     @Subscribe(sticky = true, threadMode = ThreadMode.MAIN)
@@ -337,7 +406,11 @@ public class SubscriptionFragment extends Fragment
         }
         subscriptionAdapter.setColumnCount(columns);
         subscriptionRecycler.setLayoutManager(layoutManager);
-        prefs.edit().putInt(PREF_NUM_COLUMNS, columns).apply();
+        SharedPreferences.Editor editor = prefs.edit().putInt(PREF_NUM_COLUMNS, columns);
+        if (columns > 1) {
+            editor.putInt(PREF_LAST_GRID_COLUMNS, columns);
+        }
+        editor.apply();
         refreshToolbarState();
     }
 
@@ -484,6 +557,7 @@ public class SubscriptionFragment extends Fragment
                         Log.e(TAG, Log.getStackTraceString(error));
                     });
         updateFilterVisibility();
+        refreshQuickControls();
     }
 
     private void updateFilterVisibility() {
@@ -627,6 +701,7 @@ public class SubscriptionFragment extends Fragment
     public void onUnreadItemsChanged(FeedItemEvent event) {
         if (event.unreadStatusChanged) {
             loadSubscriptionsAndTags();
+            refreshQuickControls();
         }
     }
 
@@ -641,6 +716,9 @@ public class SubscriptionFragment extends Fragment
         floatingSelectMenu.setVisibility(View.GONE);
         subscriptionAddButton.setVisibility(View.VISIBLE);
         tagsRecycler.setVisibility(shouldShowTags ? View.VISIBLE : View.GONE);
+        if (quickControlsScroll != null) {
+            quickControlsScroll.setVisibility(stateToShow == Feed.STATE_SUBSCRIBED ? View.VISIBLE : View.GONE);
+        }
         updateFilterVisibility();
         setCollapsingToolbarFlags(AppBarLayout.LayoutParams.SCROLL_FLAG_SCROLL
                 | AppBarLayout.LayoutParams.SCROLL_FLAG_ENTER_ALWAYS
@@ -652,6 +730,9 @@ public class SubscriptionFragment extends Fragment
         floatingSelectMenu.setVisibility(View.VISIBLE);
         subscriptionAddButton.setVisibility(View.GONE);
         tagsRecycler.setVisibility(shouldShowTags ? View.INVISIBLE : View.GONE);
+        if (quickControlsScroll != null && stateToShow == Feed.STATE_SUBSCRIBED) {
+            quickControlsScroll.setVisibility(View.INVISIBLE);
+        }
         updateFilterVisibility();
         setCollapsingToolbarFlags(AppBarLayout.LayoutParams.SCROLL_FLAG_SCROLL
                 | AppBarLayout.LayoutParams.SCROLL_FLAG_EXIT_UNTIL_COLLAPSED);

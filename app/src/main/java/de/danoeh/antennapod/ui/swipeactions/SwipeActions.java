@@ -3,8 +3,10 @@ package de.danoeh.antennapod.ui.swipeactions;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.graphics.Canvas;
+import android.view.HapticFeedbackConstants;
 
 import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
 import androidx.core.graphics.ColorUtils;
 import androidx.fragment.app.Fragment;
 import androidx.lifecycle.Lifecycle;
@@ -50,6 +52,7 @@ public class SwipeActions extends ItemTouchHelper.SimpleCallback implements Life
     Actions actions;
     boolean swipeOutEnabled = true;
     int swipedOutTo = 0;
+    private boolean thresholdHapticFired = false;
     private final ItemTouchHelper itemTouchHelper = new ItemTouchHelper(this);
 
     public SwipeActions(int dragDirs, Fragment fragment, String tag) {
@@ -160,6 +163,24 @@ public class SwipeActions extends ItemTouchHelper.SimpleCallback implements Life
     }
 
     @Override
+    public void onSelectedChanged(@Nullable RecyclerView.ViewHolder viewHolder, int actionState) {
+        super.onSelectedChanged(viewHolder, actionState);
+        if (actionState == ItemTouchHelper.ACTION_STATE_DRAG && viewHolder != null) {
+            viewHolder.itemView.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+            float liftPx = 8f * viewHolder.itemView.getResources().getDisplayMetrics().density;
+            viewHolder.itemView.animate()
+                    .scaleX(1.03f)
+                    .scaleY(1.03f)
+                    .alpha(0.92f)
+                    .translationZ(liftPx)
+                    .setDuration(120)
+                    .start();
+        } else if (actionState == ItemTouchHelper.ACTION_STATE_SWIPE) {
+            thresholdHapticFired = false;
+        }
+    }
+
+    @Override
     public void onChildDraw(@NonNull Canvas c, @NonNull RecyclerView recyclerView,
                             @NonNull RecyclerView.ViewHolder viewHolder,
                             float dx, float dy, int actionState, boolean isCurrentlyActive) {
@@ -184,6 +205,15 @@ public class SwipeActions extends ItemTouchHelper.SimpleCallback implements Life
         float limitMovement = Math.min(maxMovement, sign * dx);
         float displacementPercentage = limitMovement / maxMovement;
         boolean swipeThresholdReached = displacementPercentage >= 0.85;
+
+        if (actionState == ItemTouchHelper.ACTION_STATE_SWIPE && isCurrentlyActive) {
+            if (swipeThresholdReached && !thresholdHapticFired) {
+                thresholdHapticFired = true;
+                viewHolder.itemView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+            } else if (!swipeThresholdReached && thresholdHapticFired) {
+                thresholdHapticFired = false;
+            }
+        }
 
         if (actionState == ItemTouchHelper.ACTION_STATE_SWIPE && wontLeave) {
             swipeOutEnabled = false;
@@ -234,6 +264,14 @@ public class SwipeActions extends ItemTouchHelper.SimpleCallback implements Life
     @Override
     public void clearView(@NonNull RecyclerView recyclerView, @NonNull RecyclerView.ViewHolder viewHolder) {
         super.clearView(recyclerView, viewHolder);
+        thresholdHapticFired = false;
+        viewHolder.itemView.animate()
+                .scaleX(1.0f)
+                .scaleY(1.0f)
+                .alpha(1.0f)
+                .translationZ(0f)
+                .setDuration(120)
+                .start();
 
         if (swipedOutTo != 0) {
             onSwiped(viewHolder, swipedOutTo);

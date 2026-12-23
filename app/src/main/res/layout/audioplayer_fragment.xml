@@ -11,9 +11,9 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_gravity="top"
-        android:elevation="8dp"
+        android:elevation="0dp"
         android:outlineProvider="none"
-        android:background="?attr/colorSurfaceContainer"
+        android:background="@android:color/transparent"
         tools:layout_height="@dimen/external_player_height" />
 
     <RelativeLayout
@@ -21,21 +21,69 @@
         android:layout_width="match_parent"
         android:layout_height="match_parent">
 
+        <View
+            android:id="@+id/sheetDragHandle"
+            android:layout_width="36dp"
+            android:layout_height="4dp"
+            android:layout_alignParentTop="true"
+            android:layout_centerHorizontal="true"
+            android:layout_marginTop="8dp"
+            android:alpha="0.4"
+            android:background="@drawable/bg_sheet_drag_handle"
+            android:importantForAccessibility="no" />
+
         <com.google.android.material.appbar.MaterialToolbar
             android:id="@+id/toolbar"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_alignParentTop="true"
+            android:layout_below="@id/sheetDragHandle"
             android:minHeight="?attr/actionBarSize"
             app:navigationContentDescription="@string/toolbar_back_button_content_description"
             app:navigationIcon="@drawable/ic_arrow_down" />
+
+        <com.google.android.material.button.MaterialButtonToggleGroup
+            android:id="@+id/playerPageToggle"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_below="@id/toolbar"
+            android:layout_centerHorizontal="true"
+            android:layout_marginBottom="4dp"
+            app:checkedButton="@id/tabCover"
+            app:selectionRequired="true"
+            app:singleSelection="true">
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/tabCover"
+                style="?attr/materialButtonOutlinedStyle"
+                android:layout_width="wrap_content"
+                android:layout_height="36dp"
+                android:insetTop="0dp"
+                android:insetBottom="0dp"
+                android:minHeight="36dp"
+                android:paddingHorizontal="16dp"
+                android:text="@string/player_tab_cover"
+                android:textSize="13sp" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/tabNotes"
+                style="?attr/materialButtonOutlinedStyle"
+                android:layout_width="wrap_content"
+                android:layout_height="36dp"
+                android:insetTop="0dp"
+                android:insetBottom="0dp"
+                android:minHeight="36dp"
+                android:paddingHorizontal="16dp"
+                android:text="@string/player_tab_notes"
+                android:textSize="13sp" />
+
+        </com.google.android.material.button.MaterialButtonToggleGroup>
 
         <androidx.viewpager2.widget.ViewPager2
             android:id="@+id/pager"
             android:layout_width="match_parent"
             android:layout_height="0dp"
             android:layout_above="@id/playtime_layout"
-            android:layout_below="@id/toolbar"
+            android:layout_below="@id/playerPageToggle"
             android:layout_marginBottom="12dp"
             android:foreground="?android:windowContentOverlay"
             android:orientation="vertical" />
@@ -136,7 +184,7 @@
                 android:id="@+id/player_control"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginBottom="24dp">
+                android:layout_marginBottom="8dp">
 
                 <de.danoeh.antennapod.ui.screen.playback.PlayButton
                     android:id="@+id/butPlay"
@@ -148,11 +196,12 @@
                     android:layout_marginLeft="@dimen/audioplayer_playercontrols_margin"
                     android:layout_marginEnd="@dimen/audioplayer_playercontrols_margin"
                     android:layout_marginRight="@dimen/audioplayer_playercontrols_margin"
-                    android:background="?attr/selectableItemBackgroundBorderless"
+                    android:background="@drawable/bg_play_button_circle"
                     android:contentDescription="@string/pause_label"
-                    android:padding="8dp"
+                    android:padding="14dp"
                     android:scaleType="fitCenter"
                     app:srcCompat="@drawable/ic_play_48dp"
+                    app:tint="?attr/colorOnPrimaryContainer"
                     tools:srcCompat="@drawable/ic_play_48dp" />
 
                 <de.danoeh.antennapod.ui.common.CircularProgressBar
@@ -278,6 +327,61 @@
                     tools:srcCompat="@drawable/ic_skip_48dp" />
 
             </RelativeLayout>
+
+            <LinearLayout
+                android:id="@+id/playerQuickActions"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center"
+                android:orientation="horizontal"
+                android:paddingHorizontal="16dp"
+                android:paddingBottom="12dp">
+
+                <ImageButton
+                    android:id="@+id/actionChapters"
+                    android:layout_width="0dp"
+                    android:layout_height="48dp"
+                    android:layout_weight="1"
+                    android:background="?attr/selectableItemBackgroundBorderless"
+                    android:contentDescription="@string/chapters_label"
+                    android:scaleType="centerInside"
+                    app:srcCompat="@drawable/ic_playlist_play"
+                    app:tint="?attr/colorOnSurfaceVariant" />
+
+                <ImageButton
+                    android:id="@+id/actionSleepTimer"
+                    android:layout_width="0dp"
+                    android:layout_height="48dp"
+                    android:layout_weight="1"
+                    android:background="?attr/selectableItemBackgroundBorderless"
+                    android:contentDescription="@string/set_sleeptimer_label"
+                    android:scaleType="centerInside"
+                    app:srcCompat="@drawable/ic_sleep"
+                    app:tint="?attr/colorOnSurfaceVariant" />
+
+                <ImageButton
+                    android:id="@+id/actionTranscript"
+                    android:layout_width="0dp"
+                    android:layout_height="48dp"
+                    android:layout_weight="1"
+                    android:background="?attr/selectableItemBackgroundBorderless"
+                    android:contentDescription="@string/show_transcript"
+                    android:scaleType="centerInside"
+                    app:srcCompat="@drawable/transcript"
+                    app:tint="?attr/colorOnSurfaceVariant" />
+
+                <ImageButton
+                    android:id="@+id/actionShare"
+                    android:layout_width="0dp"
+                    android:layout_height="48dp"
+                    android:layout_weight="1"
+                    android:background="?attr/selectableItemBackgroundBorderless"
+                    android:contentDescription="@string/share_label"
+                    android:scaleType="centerInside"
+                    app:srcCompat="@drawable/ic_share"
+                    app:tint="?attr/colorOnSurfaceVariant" />
+
+            </LinearLayout>
 
         </LinearLayout>
 

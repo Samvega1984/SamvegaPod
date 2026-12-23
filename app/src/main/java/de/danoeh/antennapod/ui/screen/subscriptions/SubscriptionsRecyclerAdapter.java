@@ -247,7 +247,7 @@ public class SubscriptionsRecyclerAdapter extends SelectableAdapter<Subscription
                                    @NonNull RecyclerView.State state) {
             super.getItemOffsets(outRect, view, parent, state);
             Context context = parent.getContext();
-            int insetOffset = (int) convertDpToPixel(context, 1f);
+            int insetOffset = (int) convertDpToPixel(context, 4f);
             outRect.set(insetOffset, insetOffset, insetOffset, insetOffset);
         }
     }

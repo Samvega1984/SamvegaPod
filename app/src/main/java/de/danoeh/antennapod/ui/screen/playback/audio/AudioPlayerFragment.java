@@ -1,7 +1,9 @@
 package de.danoeh.antennapod.ui.screen.playback.audio;
 
+import android.content.res.ColorStateList;
 import android.os.Bundle;
 import android.util.Log;
+import android.view.HapticFeedbackConstants;
 import android.view.LayoutInflater;
 import android.view.MenuItem;
 import android.view.View;
@@ -22,6 +24,7 @@ import androidx.viewpager2.widget.ViewPager2;
 
 import com.google.android.material.appbar.MaterialToolbar;
 import com.google.android.material.bottomsheet.BottomSheetBehavior;
+import com.google.android.material.button.MaterialButtonToggleGroup;
 
 import de.danoeh.antennapod.playback.service.PlaybackController;
 import de.danoeh.antennapod.playback.service.PlaybackServiceInterface;
@@ -30,8 +33,10 @@ import de.danoeh.antennapod.storage.database.DBReader;
 import de.danoeh.antennapod.storage.database.DBWriter;
 import de.danoeh.antennapod.storage.preferences.PlaybackPreferences;
 import de.danoeh.antennapod.ui.chapters.ChapterUtils;
+import de.danoeh.antennapod.ui.common.ThemeUtils;
 import de.danoeh.antennapod.ui.episodes.PlaybackSpeedUtils;
 import de.danoeh.antennapod.ui.episodes.TimeSpeedConverter;
+import de.danoeh.antennapod.ui.screen.chapter.ChaptersFragment;
 import de.danoeh.antennapod.ui.screen.playback.MediaPlayerErrorDialog;
 import de.danoeh.antennapod.ui.screen.playback.PlayButton;
 import de.danoeh.antennapod.ui.screen.playback.SleepTimerDialog;
@@ -93,6 +98,12 @@ public class AudioPlayerFragment extends Fragment implements
     private TextView txtvFF;
     private ImageButton butSkip;
     private MaterialToolbar toolbar;
+    private View sheetDragHandle;
+    private MaterialButtonToggleGroup playerPageToggle;
+    private ImageButton actionChapters;
+    private ImageButton actionSleepTimer;
+    private ImageButton actionTranscript;
+    private ImageButton actionShare;
     private ProgressBar progressIndicator;
     private CardView cardViewSeek;
     private TextView txtvSeek;
@@ -102,6 +113,8 @@ public class AudioPlayerFragment extends Fragment implements
     private boolean showTimeLeft;
     private boolean seekedToChapterStart = false;
     private int currentChapterIndex = -1;
+    private int lastScrubChapterIndex = -1;
+    private boolean updatingPageToggle = false;
 
     @Override
     public View onCreateView(@NonNull LayoutInflater inflater,
@@ -135,11 +148,21 @@ public class AudioPlayerFragment extends Fragment implements
         progressIndicator = root.findViewById(R.id.progLoading);
         cardViewSeek = root.findViewById(R.id.cardViewSeek);
         txtvSeek = root.findViewById(R.id.txtvSeek);
+        sheetDragHandle = root.findViewById(R.id.sheetDragHandle);
+        playerPageToggle = root.findViewById(R.id.playerPageToggle);
+        actionChapters = root.findViewById(R.id.actionChapters);
+        actionSleepTimer = root.findViewById(R.id.actionSleepTimer);
+        actionTranscript = root.findViewById(R.id.actionTranscript);
+        actionShare = root.findViewById(R.id.actionShare);
 
         setupLengthTextView();
         setupControlButtons();
+        setupQuickActions();
         final ImageButton butPlaybackSpeed = root.findViewById(R.id.butPlaybackSpeed);
-        butPlaybackSpeed.setOnClickListener(v -> new VariableSpeedDialog().show(getChildFragmentManager(), null));
+        butPlaybackSpeed.setOnClickListener(v -> {
+            v.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK);
+            new VariableSpeedDialog().show(getChildFragmentManager(), null);
+        });
         sbPosition.setOnSeekBarChangeListener(this);
 
         pager = root.findViewById(R.id.pager);
@@ -149,6 +172,11 @@ public class AudioPlayerFragment extends Fragment implements
         pager.registerOnPageChangeCallback(new ViewPager2.OnPageChangeCallback() {
             @Override
             public void onPageSelected(int position) {
+                if (!updatingPageToggle && playerPageToggle != null) {
+                    updatingPageToggle = true;
+                    playerPageToggle.check(position == POS_DESCRIPTION ? R.id.tabNotes : R.id.tabCover);
+                    updatingPageToggle = false;
+                }
                 pager.post(() -> {
                     if (getActivity() != null) {
                         // By the time this is posted, the activity might be closed again.
@@ -157,8 +185,43 @@ public class AudioPlayerFragment extends Fragment implements
                 });
             }
         });
+        playerPageToggle.addOnButtonCheckedListener((group, checkedId, isChecked) -> {
+            if (!isChecked || updatingPageToggle) {
+                return;
+            }
+            group.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK);
+            updatingPageToggle = true;
+            scrollToPage(checkedId == R.id.tabNotes ? POS_DESCRIPTION : POS_COVER, true);
+            updatingPageToggle = false;
+        });
 
         return root;
+    }
+
+    private void setupQuickActions() {
+        actionChapters.setOnClickListener(v -> {
+            v.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK);
+            new ChaptersFragment().show(getChildFragmentManager(), ChaptersFragment.TAG);
+        });
+        actionSleepTimer.setOnClickListener(v -> {
+            v.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK);
+            new SleepTimerDialog().show(getChildFragmentManager(), "SleepTimerDialog");
+        });
+        actionTranscript.setOnClickListener(v -> {
+            if (currentMedia == null || getActivity() == null) {
+                return;
+            }
+            v.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK);
+            new TranscriptDialogFragment().show(
+                    getActivity().getSupportFragmentManager(), TranscriptDialogFragment.TAG);
+        });
+        actionShare.setOnClickListener(v -> {
+            if (currentMedia == null || currentMedia.getItem() == null) {
+                return;
+            }
+            v.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK);
+            FeedItemMenuHandler.onMenuItemClicked(this, R.id.share_item, currentMedia.getItem());
+        });
     }
 
     private void setChapterDividers() {
@@ -184,6 +247,7 @@ public class AudioPlayerFragment extends Fragment implements
 
     private void setupControlButtons() {
         butRev.setOnClickListener(v -> {
+            v.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK);
             final FeedMedia media = currentMedia;
             PlaybackController.bindToMedia3Service(getContext(), controller -> {
                 if (controller.getCurrentMediaItem() != null) {
@@ -196,6 +260,7 @@ public class AudioPlayerFragment extends Fragment implements
         });
         butRev.setOnLongClickListener(v -> {
             if (UserPreferences.isLongPressSkipChapter() && seekToAdjacentChapter(false)) {
+                v.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
                 return true;
             }
             SkipPreferenceDialog.showSkipPreference(getContext(),
@@ -203,6 +268,7 @@ public class AudioPlayerFragment extends Fragment implements
             return true;
         });
         butPlay.setOnClickListener(v -> {
+            v.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK);
             if (PlaybackServiceInterface.isPlaying
                     && PlaybackPreferences.getCurrentPlayerStatus() == PlaybackPreferences.PLAYER_STATUS_PLAYING) {
                 PlaybackController.bindToMedia3Service(getContext(), MediaController::pause);
@@ -211,6 +277,7 @@ public class AudioPlayerFragment extends Fragment implements
             }
         });
         butFF.setOnClickListener(v -> {
+            v.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK);
             final FeedMedia media = currentMedia;
             PlaybackController.bindToMedia3Service(getContext(), controller -> {
                 if (controller.getCurrentMediaItem() != null) {
@@ -223,6 +290,7 @@ public class AudioPlayerFragment extends Fragment implements
         });
         butFF.setOnLongClickListener(v -> {
             if (UserPreferences.isLongPressSkipChapter() && seekToAdjacentChapter(true)) {
+                v.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
                 return true;
             }
             SkipPreferenceDialog.showSkipPreference(getContext(),
@@ -230,6 +298,7 @@ public class AudioPlayerFragment extends Fragment implements
             return true;
         });
         butSkip.setOnClickListener(v -> {
+            v.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK);
             PlaybackController.bindToMedia3Service(getContext(), MediaController::seekToNextMediaItem);
         });
     }
@@ -353,6 +422,10 @@ public class AudioPlayerFragment extends Fragment implements
         boolean isPlaying = PlaybackServiceInterface.isPlaying
                 && PlaybackPreferences.getCurrentPlayerStatus() == PlaybackPreferences.PLAYER_STATUS_PLAYING;
         butPlay.setIsShowPlay(!isPlaying);
+        boolean hasChapters = currentMedia.getChapters() != null && !currentMedia.getChapters().isEmpty();
+        actionChapters.setAlpha(hasChapters ? 1.0f : 0.4f);
+        boolean hasTranscript = currentMedia.getItem() != null && currentMedia.getItem().hasTranscript();
+        actionTranscript.setAlpha(hasTranscript ? 1.0f : 0.4f);
     }
 
     @Subscribe(threadMode = ThreadMode.MAIN)
@@ -366,6 +439,12 @@ public class AudioPlayerFragment extends Fragment implements
         boolean timerActive = !event.isCancelled() && !event.isOver();
         toolbar.getMenu().findItem(R.id.set_sleeptimer_item).setVisible(!timerActive);
         toolbar.getMenu().findItem(R.id.disable_sleeptimer_item).setVisible(timerActive);
+        if (actionSleepTimer != null && getContext() != null) {
+            actionSleepTimer.setImageResource(timerActive ? R.drawable.ic_sleep_off : R.drawable.ic_sleep);
+            int tintAttr = timerActive ? R.attr.colorPrimary : R.attr.colorOnSurfaceVariant;
+            actionSleepTimer.setImageTintList(
+                    ColorStateList.valueOf(ThemeUtils.getColorFromAttr(getContext(), tintAttr)));
+        }
         if (event.isCancelled() || event.wasJustEnabled() || event.isOver()) {
             AudioPlayerFragment.this.loadMediaInfo();
         }
@@ -458,6 +537,10 @@ public class AudioPlayerFragment extends Fragment implements
             int position = converter.convert((int) (prog * duration));
             int newChapterIndex = Chapter.getAfterPosition(currentMedia.getChapters(), position);
             if (newChapterIndex > -1) {
+                if (sbPosition.isPressed() && newChapterIndex != lastScrubChapterIndex) {
+                    lastScrubChapterIndex = newChapterIndex;
+                    seekBar.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+                }
                 if (!sbPosition.isPressed() && currentChapterIndex != newChapterIndex) {
                     currentChapterIndex = newChapterIndex;
                     position = (int) currentMedia.getChapters().get(currentChapterIndex).getStart();
@@ -477,6 +560,7 @@ public class AudioPlayerFragment extends Fragment implements
 
     @Override
     public void onStartTrackingTouch(SeekBar seekBar) {
+        lastScrubChapterIndex = currentChapterIndex;
         // interrupt position Observer, restart later
         cardViewSeek.setScaleX(.8f);
         cardViewSeek.setScaleY(.8f);
@@ -489,6 +573,7 @@ public class AudioPlayerFragment extends Fragment implements
 
     @Override
     public void onStopTrackingTouch(SeekBar seekBar) {
+        lastScrubChapterIndex = -1;
         if (seekedToChapterStart) {
             seekedToChapterStart = false;
         } else if (currentMedia != null) {
@@ -560,8 +645,17 @@ public class AudioPlayerFragment extends Fragment implements
         player.setAlpha(1 - playerFadeProgress);
         player.setVisibility(playerFadeProgress > 0.99f ? View.INVISIBLE : View.VISIBLE);
         float toolbarFadeProgress = Math.max(0.0f, Math.min(0.2f, slideOffset - 0.6f)) / 0.2f;
+        int toolbarVisibility = toolbarFadeProgress < 0.01f ? View.INVISIBLE : View.VISIBLE;
         toolbar.setAlpha(toolbarFadeProgress);
-        toolbar.setVisibility(toolbarFadeProgress < 0.01f ? View.INVISIBLE : View.VISIBLE);
+        toolbar.setVisibility(toolbarVisibility);
+        if (sheetDragHandle != null) {
+            sheetDragHandle.setAlpha(0.4f * toolbarFadeProgress);
+            sheetDragHandle.setVisibility(toolbarVisibility);
+        }
+        if (playerPageToggle != null) {
+            playerPageToggle.setAlpha(toolbarFadeProgress);
+            playerPageToggle.setVisibility(toolbarVisibility);
+        }
     }
 
     private static class AudioPlayerPagerAdapter extends FragmentStateAdapter {

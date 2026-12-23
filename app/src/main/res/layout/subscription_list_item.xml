@@ -73,9 +73,15 @@
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_gravity="center_vertical"
+        android:background="@drawable/bg_count_badge"
+        android:minWidth="24dp"
+        android:gravity="center"
+        android:paddingHorizontal="8dp"
+        android:paddingVertical="2dp"
         android:text="3"
-        android:textColor="?android:attr/textColorTertiary"
-        android:textSize="14sp" />
+        android:textColor="?attr/colorOnSecondaryContainer"
+        android:textSize="12sp"
+        android:textStyle="bold" />
 
     <ImageView
         android:id="@+id/errorIcon"

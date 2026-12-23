@@ -1,17 +1,25 @@
 package de.danoeh.antennapod.ui.screen.playback.audio;
 
+import android.annotation.SuppressLint;
 import android.os.Bundle;
 import android.util.Log;
+import android.view.GestureDetector;
+import android.view.HapticFeedbackConstants;
 import android.view.LayoutInflater;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.ImageButton;
 import android.widget.ImageView;
 import android.widget.ProgressBar;
 import android.widget.TextView;
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
 import androidx.fragment.app.Fragment;
 import com.bumptech.glide.Glide;
 import com.bumptech.glide.request.RequestOptions;
 import com.google.android.material.bottomsheet.BottomSheetBehavior;
+import com.google.android.material.card.MaterialCardView;
 import de.danoeh.antennapod.R;
 import de.danoeh.antennapod.activity.MainActivity;
 import de.danoeh.antennapod.event.PlayerStatusEvent;
@@ -23,7 +31,9 @@ import de.danoeh.antennapod.playback.service.PlaybackController;
 import de.danoeh.antennapod.playback.service.PlaybackServiceInterface;
 import de.danoeh.antennapod.playback.service.PlaybackServiceStarter;
 import de.danoeh.antennapod.storage.database.DBReader;
+import de.danoeh.antennapod.storage.database.DBWriter;
 import de.danoeh.antennapod.storage.preferences.PlaybackPreferences;
+import de.danoeh.antennapod.storage.preferences.UserPreferences;
 import de.danoeh.antennapod.ui.episodes.ImageResourceUtils;
 import de.danoeh.antennapod.ui.screen.playback.PlayButton;
 import io.reactivex.rxjava3.android.schedulers.AndroidSchedulers;
@@ -39,9 +49,13 @@ import org.greenrobot.eventbus.ThreadMode;
  */
 public class ExternalPlayerFragment extends Fragment {
     public static final String TAG = "ExternalPlayerFragment";
+    private static final int SWIPE_DISTANCE_THRESHOLD_DP = 48;
+    private static final int SWIPE_VELOCITY_THRESHOLD = 100;
 
+    private MaterialCardView miniPlayerCard;
     private ImageView imgvCover;
     private TextView txtvTitle;
+    private ImageButton butFastForward;
     private PlayButton butPlay;
     private TextView feedName;
     private ProgressBar progressBar;
@@ -53,23 +67,65 @@ public class ExternalPlayerFragment extends Fragment {
     }
 
     @Override
+    @SuppressLint("ClickableViewAccessibility")
     public View onCreateView(LayoutInflater inflater, ViewGroup container,
                              Bundle savedInstanceState) {
         View root = inflater.inflate(R.layout.external_player_fragment, container, false);
+        miniPlayerCard = root.findViewById(R.id.miniPlayerCard);
         imgvCover = root.findViewById(R.id.imgvCover);
         txtvTitle = root.findViewById(R.id.txtvTitle);
+        butFastForward = root.findViewById(R.id.butFastForward);
         butPlay = root.findViewById(R.id.butPlay);
         feedName = root.findViewById(R.id.txtvAuthor);
         progressBar = root.findViewById(R.id.episodeProgress);
 
-        root.findViewById(R.id.fragmentLayout).setOnClickListener(v -> {
+        float swipeDistanceThreshold = SWIPE_DISTANCE_THRESHOLD_DP * getResources().getDisplayMetrics().density;
+        miniPlayerCard.setOnClickListener(v -> {
             Log.d(TAG, "layoutInfo was clicked");
-
             if (currentMedia != null) {
+                v.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK);
                 ((MainActivity) getActivity()).getBottomSheet().setState(BottomSheetBehavior.STATE_EXPANDED);
             }
         });
+        GestureDetector gestureDetector = new GestureDetector(requireContext(),
+                new GestureDetector.SimpleOnGestureListener() {
+                    @Override
+                    public boolean onDown(@NonNull MotionEvent e) {
+                        return true;
+                    }
+
+                    @Override
+                    public boolean onSingleTapUp(@NonNull MotionEvent e) {
+                        miniPlayerCard.performClick();
+                        return true;
+                    }
+
+                    @Override
+                    public boolean onFling(@Nullable MotionEvent e1, @NonNull MotionEvent e2,
+                                           float velocityX, float velocityY) {
+                        if (e1 == null) {
+                            return false;
+                        }
+                        float diffX = e2.getX() - e1.getX();
+                        float diffY = e2.getY() - e1.getY();
+                        if (Math.abs(diffX) > Math.abs(diffY)
+                                && Math.abs(diffX) > swipeDistanceThreshold
+                                && Math.abs(velocityX) > SWIPE_VELOCITY_THRESHOLD) {
+                            if (diffX < 0) {
+                                performFastForward(miniPlayerCard);
+                            } else {
+                                performRewind(miniPlayerCard);
+                            }
+                            return true;
+                        }
+                        return false;
+                    }
+                });
+        miniPlayerCard.setOnTouchListener((v, event) -> gestureDetector.onTouchEvent(event));
+
+        butFastForward.setOnClickListener(this::performFastForward);
         butPlay.setOnClickListener(v -> {
+            v.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK);
             if (PlaybackServiceInterface.isPlaying
                     && PlaybackPreferences.getCurrentPlayerStatus() == PlaybackPreferences.PLAYER_STATUS_PLAYING) {
                 PlaybackController.bindToMedia3Service(getContext(), controller -> controller.pause());
@@ -81,6 +137,44 @@ public class ExternalPlayerFragment extends Fragment {
             }
         });
         return root;
+    }
+
+    private void performFastForward(View v) {
+        final FeedMedia media = currentMedia;
+        if (media == null) {
+            return;
+        }
+        v.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK);
+        PlaybackController.bindToMedia3Service(getContext(), controller -> {
+            if (controller.getCurrentMediaItem() != null) {
+                controller.seekForward();
+            } else {
+                seekWithoutPlaybackService(media, Math.min(media.getDuration(),
+                        media.getPosition() + UserPreferences.getFastForwardSecs() * 1000));
+            }
+        });
+    }
+
+    private void performRewind(View v) {
+        final FeedMedia media = currentMedia;
+        if (media == null) {
+            return;
+        }
+        v.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK);
+        PlaybackController.bindToMedia3Service(getContext(), controller -> {
+            if (controller.getCurrentMediaItem() != null) {
+                controller.seekBack();
+            } else {
+                seekWithoutPlaybackService(media, Math.max(0,
+                        media.getPosition() - UserPreferences.getRewindSecs() * 1000));
+            }
+        });
+    }
+
+    private void seekWithoutPlaybackService(FeedMedia media, int position) {
+        media.setPosition(position);
+        DBWriter.setFeedMediaPlaybackInformation(media);
+        EventBus.getDefault().post(new PlaybackPositionEvent(media.getPosition(), media.getDuration()));
     }
 
     @Override
@@ -154,9 +248,9 @@ public class ExternalPlayerFragment extends Fragment {
         butPlay.setIsShowPlay(!isPlaying);
 
         RequestOptions options = new RequestOptions()
-                .placeholder(R.color.light_gray)
-                .error(R.color.light_gray)
-                .fitCenter()
+                .placeholder(R.color.non_square_icon_background)
+                .error(R.color.non_square_icon_background)
+                .centerCrop()
                 .dontAnimate();
 
         Glide.with(this)

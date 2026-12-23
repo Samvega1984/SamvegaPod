@@ -47,6 +47,61 @@
                     android:minHeight="1dp"
                     app:layout_collapseMode="pin">
 
+                    <HorizontalScrollView
+                        android:id="@+id/quickControlsScroll"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:clipToPadding="false"
+                        android:paddingHorizontal="12dp"
+                        android:paddingTop="4dp"
+                        android:paddingBottom="4dp"
+                        android:scrollbars="none">
+
+                        <com.google.android.material.chip.ChipGroup
+                            android:id="@+id/subscriptionsQuickControls"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            app:chipSpacingHorizontal="8dp"
+                            app:singleLine="true">
+
+                            <com.google.android.material.chip.Chip
+                                android:id="@+id/chipSort"
+                                style="@style/Widget.Material3.Chip.Assist"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="@string/sort"
+                                app:chipIcon="@drawable/ic_sort_24"
+                                app:chipIconVisible="true" />
+
+                            <com.google.android.material.chip.Chip
+                                android:id="@+id/chipFilter"
+                                style="@style/Widget.Material3.Chip.Filter"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="@string/filter"
+                                app:chipIcon="@drawable/ic_filter"
+                                app:chipIconVisible="true" />
+
+                            <com.google.android.material.chip.Chip
+                                android:id="@+id/chipLayoutToggle"
+                                style="@style/Widget.Material3.Chip.Assist"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="@string/subscriptions_view_list"
+                                app:chipIcon="@drawable/ic_view_list_24"
+                                app:chipIconVisible="true" />
+
+                            <com.google.android.material.chip.Chip
+                                android:id="@+id/chipCounter"
+                                style="@style/Widget.Material3.Chip.Filter"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="@string/subscriptions_counter_chip" />
+
+                        </com.google.android.material.chip.ChipGroup>
+
+                    </HorizontalScrollView>
+
                     <androidx.recyclerview.widget.RecyclerView
                         android:id="@+id/tags_recycler"
                         android:layout_width="match_parent"
@@ -85,7 +140,8 @@
                 android:layout_height="match_parent"
                 android:clipToPadding="false"
                 android:layout_gravity="center_horizontal"
-                android:paddingBottom="88dp"
+                android:paddingHorizontal="8dp"
+                android:paddingBottom="96dp"
                 tools:itemCount="2"
                 tools:listitem="@layout/subscription_grid_item" />
 

@@ -32,12 +32,12 @@
 
             <ImageView
                 android:id="@+id/drag_handle"
-                android:layout_width="16dp"
+                android:layout_width="32dp"
                 android:layout_height="match_parent"
                 android:importantForAccessibility="no"
                 android:scaleType="fitCenter"
-                android:paddingStart="0dp"
-                android:paddingEnd="4dp"
+                android:paddingStart="4dp"
+                android:paddingEnd="8dp"
                 app:srcCompat="?attr/dragview_background" />
 
         </LinearLayout>
@@ -50,7 +50,7 @@
             android:layout_marginTop="@dimen/listitem_threeline_verticalpadding"
             android:layout_marginEnd="@dimen/listitem_threeline_textleftpadding"
             app:cardBackgroundColor="@color/non_square_icon_background"
-            app:cardCornerRadius="8dp"
+            app:cardCornerRadius="12dp"
             app:cardPreventCornerOverlap="false"
             app:cardElevation="0dp">
 
@@ -64,7 +64,7 @@
                     android:layout_height="@dimen/thumbnail_length_queue_item"
                     android:layout_centerVertical="true"
                     android:gravity="center"
-                    android:background="@color/light_gray"
+                    android:background="?attr/colorSurfaceContainerHighest"
                     android:maxLines="3"
                     android:padding="2dp"
                     android:ellipsize="end" />
@@ -99,32 +99,36 @@
 
                 <ImageView
                     android:id="@+id/statusInbox"
-                    android:layout_width="12sp"
-                    android:layout_height="12sp"
+                    android:layout_width="14dp"
+                    android:layout_height="14dp"
+                    android:layout_marginEnd="3dp"
                     android:contentDescription="@string/is_inbox_label"
                     app:tint="?attr/colorOnSurfaceVariant"
                     app:srcCompat="@drawable/ic_inbox" />
 
                 <ImageView
                     android:id="@+id/ivIsVideo"
-                    android:layout_width="12sp"
-                    android:layout_height="12sp"
+                    android:layout_width="14dp"
+                    android:layout_height="14dp"
+                    android:layout_marginEnd="3dp"
                     android:contentDescription="@string/media_type_video_label"
                     app:tint="?attr/colorOnSurfaceVariant"
                     app:srcCompat="@drawable/ic_videocam" />
 
                 <ImageView
                     android:id="@+id/isFavorite"
-                    android:layout_width="12sp"
-                    android:layout_height="12sp"
+                    android:layout_width="14dp"
+                    android:layout_height="14dp"
+                    android:layout_marginEnd="3dp"
                     android:contentDescription="@string/is_favorite_label"
                     app:tint="?attr/colorOnSurfaceVariant"
                     app:srcCompat="@drawable/ic_star" />
 
                 <ImageView
                     android:id="@+id/ivInPlaylist"
-                    android:layout_width="12sp"
-                    android:layout_height="12sp"
+                    android:layout_width="14dp"
+                    android:layout_height="14dp"
+                    android:layout_marginEnd="3dp"
                     android:contentDescription="@string/in_queue_label"
                     app:tint="?attr/colorOnSurfaceVariant"
                     app:srcCompat="@drawable/ic_playlist_play" />
