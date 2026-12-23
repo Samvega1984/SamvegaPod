@@ -136,6 +136,14 @@ public abstract class UserPreferences {
     public static final String PREF_AA_CAR_VOLUME_ADAPTION = "prefAndroidAutoCarVolumeAdaption";
     public static final String PREF_AA_AUTO_REFRESH_ON_CONNECT = "prefAndroidAutoAutoRefreshOnConnect";
     public static final String PREF_AA_LAST_AUTO_REFRESH_TIME = "prefAndroidAutoLastAutoRefreshTime";
+    public static final String PREF_AA_GROUP_SUBSCRIPTIONS_BY_TAG = "prefAndroidAutoGroupSubscriptionsByTag";
+    public static final String PREF_AA_EPISODE_TAP_BEHAVIOR = "prefAndroidAutoEpisodeTapBehavior";
+
+    public static final int HARDWARE_BUTTON_NEXT_CHAPTER = 1001;
+    public static final int HARDWARE_BUTTON_PREVIOUS_CHAPTER = 1002;
+
+    public static final String AA_EPISODE_TAP_QUEUE_TOP = "queue_top";
+    public static final String AA_EPISODE_TAP_QUEUE_BOTTOM = "queue_bottom";
 
     public static final String AA_BUTTON_PLAYBACK_SPEED = "playback_speed";
     public static final String AA_BUTTON_FAVORITE = "favorite";
@@ -153,6 +161,7 @@ public abstract class UserPreferences {
             AA_BUTTON_PLAYBACK_SPEED, AA_BUTTON_FAVORITE, AA_BUTTON_PREVIOUS_CHAPTER,
             AA_BUTTON_NEXT_CHAPTER, AA_BUTTON_VOICE_BOOST, AA_BUTTON_SKIP_EPISODE));
 
+    public static final String AA_TAB_HOME = "home";
     public static final String AA_TAB_SUBSCRIPTIONS = "subscriptions";
     public static final String AA_TAB_QUEUE = "queue";
     public static final String AA_TAB_DOWNLOADS = "downloads";
@@ -169,13 +178,13 @@ public abstract class UserPreferences {
     public static final String AA_SUB_ORDER_MOST_PLAYED = "most_played";
 
     private static final List<String> AA_ALL_TABS = Arrays.asList(
-            AA_TAB_SUBSCRIPTIONS, AA_TAB_QUEUE, AA_TAB_DOWNLOADS, AA_TAB_EPISODES,
+            AA_TAB_HOME, AA_TAB_SUBSCRIPTIONS, AA_TAB_QUEUE, AA_TAB_DOWNLOADS, AA_TAB_EPISODES,
             AA_TAB_INBOX, AA_TAB_FAVORITES, AA_TAB_CONTINUE_LISTENING);
     private static final String AA_DEFAULT_TAB_ORDER = TextUtils.join(",", Arrays.asList(
             AA_TAB_SUBSCRIPTIONS, AA_TAB_QUEUE, AA_TAB_DOWNLOADS, AA_TAB_EPISODES,
-            AA_TAB_CONTINUE_LISTENING, AA_TAB_INBOX, AA_TAB_FAVORITES));
+            AA_TAB_HOME, AA_TAB_CONTINUE_LISTENING, AA_TAB_INBOX, AA_TAB_FAVORITES));
     private static final String AA_DEFAULT_HIDDEN_TABS = TextUtils.join(",", Arrays.asList(
-            AA_TAB_CONTINUE_LISTENING, AA_TAB_INBOX, AA_TAB_FAVORITES));
+            AA_TAB_HOME, AA_TAB_CONTINUE_LISTENING, AA_TAB_INBOX, AA_TAB_FAVORITES));
 
     // Mediaplayer
     private static final String PREF_PLAYBACK_SPEED = "prefPlaybackSpeed";
@@ -1160,6 +1169,22 @@ public abstract class UserPreferences {
 
     public static void setAndroidAutoLastRefreshTime(long timestampMs) {
         prefs.edit().putLong(PREF_AA_LAST_AUTO_REFRESH_TIME, timestampMs).apply();
+    }
+
+    public static boolean isAndroidAutoGroupSubscriptionsByTag() {
+        return prefs.getBoolean(PREF_AA_GROUP_SUBSCRIPTIONS_BY_TAG, false);
+    }
+
+    public static void setAndroidAutoGroupSubscriptionsByTag(boolean enabled) {
+        prefs.edit().putBoolean(PREF_AA_GROUP_SUBSCRIPTIONS_BY_TAG, enabled).apply();
+    }
+
+    public static String getAndroidAutoEpisodeTapBehavior() {
+        return prefs.getString(PREF_AA_EPISODE_TAP_BEHAVIOR, AA_EPISODE_TAP_QUEUE_TOP);
+    }
+
+    public static void setAndroidAutoEpisodeTapBehavior(String behavior) {
+        prefs.edit().putString(PREF_AA_EPISODE_TAP_BEHAVIOR, behavior).apply();
     }
 
     public static VolumeAdaptionSetting getGlobalVolumeAdaption() {

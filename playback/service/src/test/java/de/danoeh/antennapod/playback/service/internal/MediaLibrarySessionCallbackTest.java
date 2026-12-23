@@ -3,6 +3,7 @@ package de.danoeh.antennapod.playback.service.internal;
 import android.content.Context;
 import android.net.Uri;
 import android.os.Bundle;
+import android.provider.MediaStore;
 import androidx.media.utils.MediaConstants;
 import androidx.media3.common.C;
 import androidx.media3.common.MediaItem;
@@ -165,7 +166,8 @@ public class MediaLibrarySessionCallbackTest {
         assertEquals(MediaLibrarySessionCallback.MEDIA_ID_EPISODES, defaults.value.get(3).mediaId);
 
         UserPreferences.setAndroidAutoTabOrder(
-                Arrays.asList(UserPreferences.AA_TAB_EPISODES, UserPreferences.AA_TAB_CONTINUE_LISTENING),
+                Arrays.asList(UserPreferences.AA_TAB_EPISODES, UserPreferences.AA_TAB_CONTINUE_LISTENING,
+                        UserPreferences.AA_TAB_HOME),
                 Arrays.asList(UserPreferences.AA_TAB_FAVORITES, UserPreferences.AA_TAB_INBOX,
                         UserPreferences.AA_TAB_SUBSCRIPTIONS, UserPreferences.AA_TAB_QUEUE,
                         UserPreferences.AA_TAB_DOWNLOADS));
@@ -484,6 +486,129 @@ public class MediaLibrarySessionCallbackTest {
                 new Chapter(60000, "Main Topic", null, null)));
         assertEquals("Chapter Show • Main Topic", MediaItemAdapter.buildNowPlayingSubtitle(media, 1));
         assertEquals("Chapter Show", MediaItemAdapter.buildNowPlayingSubtitle(media, -1));
+    }
+
+    @Test
+    public void homeTabGroupsAndDeduplicatesAndChaptersPlaybackSeeksToStart() throws Exception {
+        Feed feed = seedFeedWithEpisodes("Home Show", "hm", 3, false);
+        FeedItem ep0 = feed.getItems().get(0);
+        FeedItem ep1 = feed.getItems().get(1);
+        FeedItem ep2 = feed.getItems().get(2);
+
+        ep0.getMedia().setPosition(15000);
+        ep0.getMedia().setDuration(60000);
+        PlaybackPreferences.writeMediaPlaying(ep0.getMedia());
+        DBWriter.addQueueItem(context, ep0).get(5, TimeUnit.SECONDS);
+        DBWriter.addQueueItem(context, ep1).get(5, TimeUnit.SECONDS);
+
+        ImmutableList<MediaItem> homeItems = callback.onGetChildren(
+                librarySession, controllerInfo, MediaLibrarySessionCallback.MEDIA_ID_HOME, 0, 20, null)
+                .get(5, TimeUnit.SECONDS).value;
+        assertEquals(3, homeItems.size());
+        assertEquals("Continue listening", homeItems.get(0).mediaMetadata.extras.getString(
+                MediaConstants.DESCRIPTION_EXTRAS_KEY_CONTENT_STYLE_GROUP_TITLE));
+        assertEquals(String.valueOf(ep0.getMedia().getId()), homeItems.get(0).mediaId);
+        assertEquals("Up next", homeItems.get(1).mediaMetadata.extras.getString(
+                MediaConstants.DESCRIPTION_EXTRAS_KEY_CONTENT_STYLE_GROUP_TITLE));
+        assertEquals(String.valueOf(ep1.getMedia().getId()), homeItems.get(1).mediaId);
+        assertEquals("Latest unplayed", homeItems.get(2).mediaMetadata.extras.getString(
+                MediaConstants.DESCRIPTION_EXTRAS_KEY_CONTENT_STYLE_GROUP_TITLE));
+        assertEquals(String.valueOf(ep2.getMedia().getId()), homeItems.get(2).mediaId);
+
+        MediaItem chapterItem = MediaItemAdapter.fromChapter(
+                context, ep0.getMedia().getId(),
+                new Chapter(60000, "Deep Dive", null, null), 1, "https://example.com/ch.jpg");
+        assertTrue(chapterItem.mediaId.startsWith(MediaItemAdapter.MEDIA_ID_CHAPTER_PREFIX));
+        assertEquals("Deep Dive", chapterItem.mediaMetadata.title.toString());
+        assertEquals("01:00", chapterItem.mediaMetadata.subtitle.toString());
+
+        MediaSession.MediaItemsWithStartPosition chapterResult = callback.onSetMediaItems(
+                session, controllerInfo, Collections.singletonList(chapterItem), 0, C.TIME_UNSET)
+                .get(5, TimeUnit.SECONDS);
+        assertEquals(1, chapterResult.mediaItems.size());
+        assertEquals(String.valueOf(ep0.getMedia().getId()), chapterResult.mediaItems.get(0).mediaId);
+        assertEquals(60000L, chapterResult.startPositionMs);
+    }
+
+    @Test
+    public void subscriptionsGroupByTagWhenEnabled() throws Exception {
+        Feed taggedFeed = seedFeedWithEpisodes("Tech Cast", "tc", 1, false);
+        taggedFeed.getPreferences().getTags().add("Tech");
+        DBWriter.setFeedPreferences(taggedFeed.getPreferences()).get(5, TimeUnit.SECONDS);
+        Feed untaggedFeed = seedFeedWithEpisodes("Loose Cast", "lc", 1, false);
+        assertNotNull(untaggedFeed);
+
+        UserPreferences.setAndroidAutoGroupSubscriptionsByTag(true);
+        ImmutableList<MediaItem> grouped = callback.onGetChildren(
+                librarySession, controllerInfo, MediaLibrarySessionCallback.MEDIA_ID_SUBSCRIPTIONS, 0, 20, null)
+                .get(5, TimeUnit.SECONDS).value;
+        assertEquals(2, grouped.size());
+        MediaItem techItem = findByTitle(grouped, "Tech Cast");
+        MediaItem otherItem = findByTitle(grouped, "Loose Cast");
+        assertEquals("Tech", techItem.mediaMetadata.extras.getString(
+                MediaConstants.DESCRIPTION_EXTRAS_KEY_CONTENT_STYLE_GROUP_TITLE));
+        assertEquals("Other", otherItem.mediaMetadata.extras.getString(
+                MediaConstants.DESCRIPTION_EXTRAS_KEY_CONTENT_STYLE_GROUP_TITLE));
+    }
+
+    @Test
+    public void voiceSearchIntentRoutingAndStructuredExtras() throws Exception {
+        assertEquals(MediaLibrarySessionCallback.VoiceIntent.QUEUE,
+                MediaLibrarySessionCallback.resolveVoiceSearchIntent("Play my queue", null));
+        assertEquals(MediaLibrarySessionCallback.VoiceIntent.FAVORITES,
+                MediaLibrarySessionCallback.resolveVoiceSearchIntent("play favorites", null));
+        assertEquals(MediaLibrarySessionCallback.VoiceIntent.DOWNLOADS,
+                MediaLibrarySessionCallback.resolveVoiceSearchIntent("downloaded podcasts", null));
+        assertEquals(MediaLibrarySessionCallback.VoiceIntent.INBOX,
+                MediaLibrarySessionCallback.resolveVoiceSearchIntent("play latest episodes", null));
+        assertEquals(MediaLibrarySessionCallback.VoiceIntent.RESUME,
+                MediaLibrarySessionCallback.resolveVoiceSearchIntent("continue listening", null));
+        assertEquals(MediaLibrarySessionCallback.VoiceIntent.NONE,
+                MediaLibrarySessionCallback.resolveVoiceSearchIntent("Mindful Dharma", null));
+
+        Bundle artistExtras = new Bundle();
+        artistExtras.putString(MediaStore.EXTRA_MEDIA_ARTIST, "Voice Show");
+        assertEquals(MediaLibrarySessionCallback.VoiceIntent.NONE,
+                MediaLibrarySessionCallback.resolveVoiceSearchIntent("", artistExtras));
+        assertEquals("Voice Show",
+                MediaLibrarySessionCallback.extractStructuredVoiceQuery("", artistExtras));
+
+        Feed feed = seedFeedWithEpisodes("Voice Show", "vs", 2, false);
+        FeedItem ep0 = feed.getItems().get(0);
+        FeedItem ep1 = feed.getItems().get(1);
+        DBWriter.addQueueItem(context, ep0).get(5, TimeUnit.SECONDS);
+        DBWriter.addFavoriteItems(Collections.singletonList(ep1)).get(5, TimeUnit.SECONDS);
+
+        MediaItem queueVoice = MediaItem.EMPTY.buildUpon()
+                .setRequestMetadata(new MediaItem.RequestMetadata.Builder()
+                        .setSearchQuery("Play my queue").build())
+                .build();
+        MediaSession.MediaItemsWithStartPosition queueRes = callback.onSetMediaItems(
+                session, controllerInfo, Collections.singletonList(queueVoice), C.INDEX_UNSET, C.TIME_UNSET)
+                .get(5, TimeUnit.SECONDS);
+        assertEquals(1, queueRes.mediaItems.size());
+        assertEquals(String.valueOf(ep0.getMedia().getId()), queueRes.mediaItems.get(0).mediaId);
+
+        MediaItem favVoice = MediaItem.EMPTY.buildUpon()
+                .setRequestMetadata(new MediaItem.RequestMetadata.Builder()
+                        .setSearchQuery("favorites").build())
+                .build();
+        MediaSession.MediaItemsWithStartPosition favRes = callback.onSetMediaItems(
+                session, controllerInfo, Collections.singletonList(favVoice), C.INDEX_UNSET, C.TIME_UNSET)
+                .get(5, TimeUnit.SECONDS);
+        assertEquals(1, favRes.mediaItems.size());
+        assertEquals(String.valueOf(ep1.getMedia().getId()), favRes.mediaItems.get(0).mediaId);
+
+        MediaItem structuredVoice = MediaItem.EMPTY.buildUpon()
+                .setRequestMetadata(new MediaItem.RequestMetadata.Builder()
+                        .setSearchQuery("")
+                        .setExtras(artistExtras)
+                        .build())
+                .build();
+        MediaSession.MediaItemsWithStartPosition structuredRes = callback.onSetMediaItems(
+                session, controllerInfo, Collections.singletonList(structuredVoice), C.INDEX_UNSET, C.TIME_UNSET)
+                .get(5, TimeUnit.SECONDS);
+        assertEquals(1, structuredRes.mediaItems.size());
     }
 
     private MediaItem findByTitle(List<MediaItem> items, String title) {

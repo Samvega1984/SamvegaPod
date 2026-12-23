@@ -69,6 +69,9 @@ public class AndroidAutoSubscriptionsOrderDialog extends ReorderDialog {
             }
         }
         List<Long> customOrder = UserPreferences.getAndroidAutoCustomSubscriptionOrder();
+        if (customOrder.isEmpty()) {
+            customOrder = UserPreferences.getCustomSubscriptionOrder();
+        }
         Map<Long, Integer> indexMap = new HashMap<>();
         for (int i = 0; i < customOrder.size(); i++) {
             indexMap.put(customOrder.get(i), i);

@@ -1145,4 +1145,20 @@
     <string name="pref_aa_car_volume_follow_app">Use app setting</string>
     <string name="pref_aa_auto_refresh_title">Refresh feeds on connect</string>
     <string name="pref_aa_auto_refresh_sum">Check for new episodes when Android Auto connects (max once every 15 minutes)</string>
+    <string name="aa_home_label">Home</string>
+    <string name="aa_group_continue_listening">Continue listening</string>
+    <string name="aa_group_up_next">Up next</string>
+    <string name="aa_group_latest">Latest unplayed</string>
+    <string name="aa_current_chapters_label">Current episode chapters</string>
+    <string name="aa_untagged_group">Other</string>
+    <string name="pref_aa_group_by_tag_title">Group subscriptions by tag</string>
+    <string name="pref_aa_group_by_tag_sum">Organize podcasts into tag sections in Android Auto</string>
+    <string name="pref_aa_episode_tap_behavior_title">When tapping an unqueued episode</string>
+    <string name="pref_aa_episode_tap_queue_top">Play now &amp; add to top of queue</string>
+    <string name="pref_aa_episode_tap_queue_bottom">Play now &amp; add to end of queue</string>
+    <string name="pref_aa_tabs_limit_hint">Android Auto shows the first 4 tabs directly; extra tabs appear in the More menu.</string>
+    <string name="pref_aa_sync_phone_order">Copy phone custom order</string>
+    <string name="pref_aa_sync_phone_order_done">Copied custom order from Subscriptions</string>
+    <string name="button_action_next_chapter">Next chapter (or fast-forward)</string>
+    <string name="button_action_previous_chapter">Previous chapter (or rewind)</string>
 </resources>

@@ -22,6 +22,14 @@
                 android:key="prefAndroidAutoCustomSubscriptionOrder"
                 android:title="@string/pref_aa_custom_subscription_order_title"
                 android:summary="@string/pref_aa_custom_subscription_order_sum" />
+        <Preference
+                android:key="prefAndroidAutoSyncPhoneOrder"
+                android:title="@string/pref_aa_sync_phone_order" />
+        <SwitchPreferenceCompat
+                android:key="prefAndroidAutoGroupSubscriptionsByTag"
+                android:title="@string/pref_aa_group_by_tag_title"
+                android:summary="@string/pref_aa_group_by_tag_sum"
+                android:defaultValue="false" />
         <SwitchPreferenceCompat
                 android:key="prefAndroidAutoHidePlayedEpisodes"
                 android:title="@string/pref_aa_hide_played_title"
@@ -34,6 +42,12 @@
                 android:key="prefAndroidAutoNowPlayingButtons"
                 android:title="@string/pref_aa_buttons_title"
                 android:summary="@string/pref_aa_buttons_sum" />
+        <de.danoeh.antennapod.ui.preferences.preference.MaterialListPreference
+                android:key="prefAndroidAutoEpisodeTapBehavior"
+                android:title="@string/pref_aa_episode_tap_behavior_title"
+                android:entries="@array/aa_episode_tap_behavior_titles"
+                android:entryValues="@array/aa_episode_tap_behavior_values"
+                android:defaultValue="queue_top" />
         <SwitchPreferenceCompat
                 android:key="prefAndroidAutoAllowMobileStreaming"
                 android:title="@string/pref_aa_allow_mobile_streaming_title"

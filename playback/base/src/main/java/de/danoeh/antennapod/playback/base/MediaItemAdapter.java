@@ -35,6 +35,7 @@ public class MediaItemAdapter {
     private static final String TAG = "MediaItemAdapter";
     private static final long CHAPTER_ARTWORK_TIMEOUT_MS = 2000;
     public static final String MEDIA_ID_FEED_PREFIX = "FeedId:";
+    public static final String MEDIA_ID_CHAPTER_PREFIX = "Chapter:";
     public static final String MEDIA_ID_CONFIRM_STREAMING = "confirm_streaming";
     public static final String KEY_STREAM_URL = "stream_url";
     public static final String KEY_ARTWORK_URL = "artwork_url";
@@ -376,6 +377,41 @@ public class MediaItemAdapter {
                 .setUri(uri)
                 .setMediaMetadata(metadata)
                 .build();
+    }
+
+    public static MediaItem withGroupTitle(@NonNull MediaItem item, @Nullable String groupTitle) {
+        if (TextUtils.isEmpty(groupTitle)) {
+            return item;
+        }
+        Bundle extras = item.mediaMetadata.extras != null ? new Bundle(item.mediaMetadata.extras) : new Bundle();
+        extras.putString(MediaConstants.DESCRIPTION_EXTRAS_KEY_CONTENT_STYLE_GROUP_TITLE, groupTitle);
+        MediaMetadata metadata = item.mediaMetadata.buildUpon().setExtras(extras).build();
+        return item.buildUpon().setMediaMetadata(metadata).build();
+    }
+
+    public static MediaItem fromChapter(@NonNull Context context, long mediaId,
+                                        @NonNull Chapter chapter, int index,
+                                        @Nullable String artworkUrl) {
+        String title = !TextUtils.isEmpty(chapter.getTitle())
+                ? chapter.getTitle()
+                : "Chapter " + (index + 1);
+        MediaMetadata.Builder metadataBuilder = new MediaMetadata.Builder()
+                .setTitle(title)
+                .setSubtitle(formatChapterTimestamp(chapter.getStart()))
+                .setIsPlayable(true)
+                .setIsBrowsable(false);
+        Uri providerUri = ArtworkContentProvider.buildArtworkUri(context, artworkUrl);
+        if (providerUri != null) {
+            metadataBuilder.setArtworkUri(providerUri);
+        }
+        return new MediaItem.Builder()
+                .setMediaId(MEDIA_ID_CHAPTER_PREFIX + mediaId + ":" + Math.max(0L, chapter.getStart()))
+                .setMediaMetadata(metadataBuilder.build())
+                .build();
+    }
+
+    private static String formatChapterTimestamp(long startMs) {
+        return DateUtils.formatElapsedTime(Math.max(0L, startMs) / 1000L);
     }
 
     public static ImmutableList<MediaItem> fromItemList(Context context, List<FeedItem> feedItems) {

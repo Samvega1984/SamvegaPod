@@ -2,6 +2,7 @@ package de.danoeh.antennapod.ui.screen.preferences;
 
 import android.os.Bundle;
 import android.util.Log;
+import android.widget.Toast;
 import androidx.preference.ListPreference;
 import androidx.preference.Preference;
 import de.danoeh.antennapod.R;
@@ -20,6 +21,7 @@ import java.util.List;
 public class AndroidAutoPreferencesFragment extends AnimatedPreferenceFragment {
     private static final String TAG = "AndroidAutoPrefsFrag";
     private static final String PREF_AA_TABS = "prefAndroidAutoTabs";
+    private static final String PREF_AA_SYNC_PHONE_ORDER = "prefAndroidAutoSyncPhoneOrder";
     private Disposable feedsDisposable;
 
     @Override
@@ -83,13 +85,26 @@ public class AndroidAutoPreferencesFragment extends AnimatedPreferenceFragment {
             return true;
         });
 
+        Preference syncPhoneOrderPref = findPreference(PREF_AA_SYNC_PHONE_ORDER);
+        syncPhoneOrderPref.setOnPreferenceClickListener(preference -> {
+            List<Long> phoneOrder = UserPreferences.getCustomSubscriptionOrder();
+            UserPreferences.setAndroidAutoCustomSubscriptionOrder(phoneOrder);
+            UserPreferences.setAndroidAutoSubscriptionOrderMode(UserPreferences.AA_SUB_ORDER_CUSTOM);
+            Toast.makeText(requireContext(), R.string.pref_aa_sync_phone_order_done, Toast.LENGTH_SHORT).show();
+            notifyChanged();
+            return true;
+        });
+
         Preference.OnPreferenceChangeListener notifyListener = (preference, newValue) -> {
             EventBus.getDefault().post(new AndroidAutoSettingsChangedEvent());
             return true;
         };
         findPreference(UserPreferences.PREF_AA_SUBSCRIPTIONS_GRID).setOnPreferenceChangeListener(notifyListener);
+        findPreference(UserPreferences.PREF_AA_GROUP_SUBSCRIPTIONS_BY_TAG)
+                .setOnPreferenceChangeListener(notifyListener);
         findPreference(UserPreferences.PREF_AA_HIDE_PLAYED_EPISODES).setOnPreferenceChangeListener(notifyListener);
         findPreference(UserPreferences.PREF_AA_ALLOW_MOBILE_STREAMING).setOnPreferenceChangeListener(notifyListener);
+        findPreference(UserPreferences.PREF_AA_EPISODE_TAP_BEHAVIOR).setOnPreferenceChangeListener(notifyListener);
         findPreference(UserPreferences.PREF_AA_CAR_VOICE_BOOST).setOnPreferenceChangeListener(notifyListener);
         findPreference(UserPreferences.PREF_AA_CAR_VOLUME_ADAPTION).setOnPreferenceChangeListener(notifyListener);
         findPreference(UserPreferences.PREF_AA_AUTO_REFRESH_ON_CONNECT).setOnPreferenceChangeListener(notifyListener);

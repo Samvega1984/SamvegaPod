@@ -2,6 +2,7 @@ package de.danoeh.antennapod.ui.screen.preferences;
 
 import android.content.Context;
 import android.text.TextUtils;
+import android.widget.Toast;
 import androidx.annotation.NonNull;
 import de.danoeh.antennapod.R;
 import de.danoeh.antennapod.storage.preferences.UserPreferences;
@@ -64,7 +65,13 @@ public class AndroidAutoTabsDialog extends ReorderDialog {
     @Override
     protected void onConfirmed() {
         List<String> hiddenTabs = getTagsAfterHeader(TAG_HIDDEN);
-        UserPreferences.setAndroidAutoTabOrder(hiddenTabs, getTagsWithoutHeaders());
+        List<String> allTabs = getTagsWithoutHeaders();
+        List<String> visibleTabs = new ArrayList<>(allTabs);
+        visibleTabs.removeAll(hiddenTabs);
+        UserPreferences.setAndroidAutoTabOrder(hiddenTabs, allTabs);
+        if (visibleTabs.size() > 4) {
+            Toast.makeText(context, R.string.pref_aa_tabs_limit_hint, Toast.LENGTH_LONG).show();
+        }
         if (onSettingsChanged != null) {
             onSettingsChanged.run();
         }
@@ -72,6 +79,8 @@ public class AndroidAutoTabsDialog extends ReorderDialog {
 
     static String getTabLabel(Context context, String tab) {
         switch (tab) {
+            case UserPreferences.AA_TAB_HOME:
+                return context.getString(R.string.aa_home_label);
             case UserPreferences.AA_TAB_SUBSCRIPTIONS:
                 return context.getString(R.string.subscriptions_label);
             case UserPreferences.AA_TAB_QUEUE:

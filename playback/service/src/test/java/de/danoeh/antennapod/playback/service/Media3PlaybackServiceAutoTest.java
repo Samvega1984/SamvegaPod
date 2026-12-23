@@ -1,6 +1,7 @@
 package de.danoeh.antennapod.playback.service;
 
 import android.app.Service;
+import androidx.media3.common.PlaybackException;
 import java.util.concurrent.TimeUnit;
 import org.junit.Test;
 
@@ -45,5 +46,22 @@ public class Media3PlaybackServiceAutoTest {
                 true, true, now - cooldown, now, cooldown));
         assertFalse(Media3PlaybackService.shouldAutoRefreshOnAutoConnect(false, true, 0L, now, cooldown));
         assertFalse(Media3PlaybackService.shouldAutoRefreshOnAutoConnect(true, false, 0L, now, cooldown));
+    }
+
+    @Test
+    public void identifiesTransientNetworkErrorsAndRetryDelays() {
+        assertTrue(Media3PlaybackService.isTransientNetworkErrorCode(
+                PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED));
+        assertTrue(Media3PlaybackService.isTransientNetworkErrorCode(
+                PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT));
+        assertTrue(Media3PlaybackService.isTransientNetworkErrorCode(
+                PlaybackException.ERROR_CODE_IO_UNSPECIFIED));
+        assertTrue(Media3PlaybackService.isTransientNetworkErrorCode(
+                PlaybackException.ERROR_CODE_TIMEOUT));
+        assertFalse(Media3PlaybackService.isTransientNetworkErrorCode(
+                PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED));
+        assertFalse(Media3PlaybackService.isTransientNetworkError(null));
+        assertEquals(2000L, Media3PlaybackService.computeStreamRetryDelayMs(0));
+        assertEquals(5000L, Media3PlaybackService.computeStreamRetryDelayMs(1));
     }
 }
