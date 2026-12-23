@@ -36,7 +36,9 @@ SamvegaPod is an independent, customized fork of [AntennaPod](https://github.com
 - **Voice & steering-wheel controls:** Smart Voice Assistant intent routing (`"Play my queue"`, `"play favorites"`, `"downloaded podcasts"`, `"play latest episodes"`, `"continue listening"`, plus structured media extras) and **Next/Previous chapter** remapping options for hardware/steering-wheel buttons.
 
 ### Stability & Upstream Bug Fixes
-- Focused fixes across chapter image caching and stream cleanup, HTTP proxy and Range request consistency, transcript viewer loading/scrolling, sleep timer edge cases, search debouncing/clearing, and queue handling.
+- Focused fixes across chapter image caching and stream cleanup, HTTP proxy transfer-lifecycle and Range request consistency, transcript parsing/viewer resilience, sleep timer edge cases, search debouncing/clearing, and queue handling.
+- Upstream AntennaPod fixes including lazy audio-effect initialization (#8937), Glide image-resizer temp-file cleanup (#9059), automatic feed refresh interval checks (#8928), chapter navigation guards while chapters load (#8904), and auto-download include/minimal-duration filter logic (#7411).
+- Additional crash hardening for auto-download cache bounds, chapter/seekbar bounds and division-by-zero guards, and Fragment/Activity lifecycle null-safety.
 
 ## Building SamvegaPod
 
