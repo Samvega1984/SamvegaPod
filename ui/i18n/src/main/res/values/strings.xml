@@ -1124,4 +1124,6 @@
     <string name="transcript_search_clear">Clear search</string>
     <string name="home_favorites_title">Favorites</string>
     <string name="home_favorites_empty_text">Mark episodes as favorites to access them quickly here.</string>
+    <string name="drawer_feed_order_custom">Custom order</string>
+    <string name="subscriptions_custom_order_saved">Switched to custom order</string>
 </resources>

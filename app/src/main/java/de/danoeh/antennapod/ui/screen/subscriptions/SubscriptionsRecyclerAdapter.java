@@ -32,6 +32,7 @@ public class SubscriptionsRecyclerAdapter extends SelectableAdapter<Subscription
     private List<Feed> listItems;
     private Map<Long, Integer> feedCounters;
     private int columnCount = 3;
+    private boolean dragReorderEnabled = false;
 
     public SubscriptionsRecyclerAdapter(MainActivity mainActivity) {
         super(mainActivity);
@@ -43,6 +44,30 @@ public class SubscriptionsRecyclerAdapter extends SelectableAdapter<Subscription
 
     public void setColumnCount(int columnCount) {
         this.columnCount = columnCount;
+    }
+
+    public void setDragReorderEnabled(boolean dragReorderEnabled) {
+        this.dragReorderEnabled = dragReorderEnabled;
+    }
+
+    public boolean moveItem(int fromPosition, int toPosition) {
+        if (fromPosition < 0 || toPosition < 0
+                || fromPosition >= listItems.size() || toPosition >= listItems.size()
+                || fromPosition == toPosition) {
+            return false;
+        }
+        Feed moved = listItems.remove(fromPosition);
+        listItems.add(toPosition, moved);
+        notifyItemMoved(fromPosition, toPosition);
+        return true;
+    }
+
+    public List<Long> getFeedIds() {
+        List<Long> ids = new ArrayList<>(listItems.size());
+        for (Feed feed : listItems) {
+            ids.add(feed.getId());
+        }
+        return ids;
     }
 
     public Object getItem(int position) {
@@ -97,13 +122,18 @@ public class SubscriptionsRecyclerAdapter extends SelectableAdapter<Subscription
         }
         animateCardMargin(holder, cardMargin);
 
-        holder.itemView.setOnLongClickListener(v -> {
-            if (!inActionMode()) {
-                startSelectMode(holder.getBindingAdapterPosition());
-                return true;
-            }
-            return false;
-        });
+        if (dragReorderEnabled) {
+            holder.itemView.setOnLongClickListener(null);
+            holder.itemView.setLongClickable(false);
+        } else {
+            holder.itemView.setOnLongClickListener(v -> {
+                if (!inActionMode()) {
+                    startSelectMode(holder.getBindingAdapterPosition());
+                    return true;
+                }
+                return false;
+            });
+        }
         holder.itemView.setOnClickListener(v -> {
             if (inActionMode()) {
                 toggleSelection(holder.getBindingAdapterPosition());
@@ -184,7 +214,7 @@ public class SubscriptionsRecyclerAdapter extends SelectableAdapter<Subscription
     }
 
     public void setItems(List<Feed> listItems, Map<Long, Integer> feedCounters) {
-        this.listItems = listItems;
+        this.listItems = new ArrayList<>(listItems);
         this.feedCounters = feedCounters;
         notifyDataSetChanged();
     }

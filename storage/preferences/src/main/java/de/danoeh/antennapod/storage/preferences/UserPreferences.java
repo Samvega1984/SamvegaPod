@@ -23,6 +23,7 @@ import java.text.DecimalFormatSymbols;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
@@ -96,6 +97,7 @@ public abstract class UserPreferences {
     public static final String PREF_VOICE_BOOST = "prefVoiceBoost";
     public static final String PREF_CHAPTER_SKIP_KEYWORDS = "prefChapterSkipKeywords";
     public static final String PREF_LONG_PRESS_SKIP_CHAPTER = "prefLongPressSkipChapter";
+    public static final String PREF_CUSTOM_SUBSCRIPTION_ORDER = "prefCustomSubscriptionOrder";
 
     // Network
     private static final String PREF_ENQUEUE_DOWNLOADED = "prefEnqueueDownloaded";
@@ -1096,5 +1098,57 @@ public abstract class UserPreferences {
 
     public static void setLongPressSkipChapter(boolean enabled) {
         prefs.edit().putBoolean(PREF_LONG_PRESS_SKIP_CHAPTER, enabled).apply();
+    }
+
+    public static List<Long> getCustomSubscriptionOrder() {
+        String raw = prefs.getString(PREF_CUSTOM_SUBSCRIPTION_ORDER, "");
+        if (TextUtils.isEmpty(raw)) {
+            return new ArrayList<>();
+        }
+        List<Long> result = new ArrayList<>();
+        for (String part : TextUtils.split(raw, ",")) {
+            if (part.isEmpty()) {
+                continue;
+            }
+            try {
+                long feedId = Long.parseLong(part);
+                if (!result.contains(feedId)) {
+                    result.add(feedId);
+                }
+            } catch (NumberFormatException e) {
+                Log.w(TAG, "Ignoring invalid subscription feed ID: " + part);
+            }
+        }
+        return result;
+    }
+
+    public static void setCustomSubscriptionOrder(List<Long> feedIds) {
+        List<String> parts = new ArrayList<>();
+        for (Long id : feedIds) {
+            parts.add(String.valueOf(id));
+        }
+        prefs.edit().putString(PREF_CUSTOM_SUBSCRIPTION_ORDER, TextUtils.join(",", parts)).apply();
+    }
+
+    public static List<Long> mergeCustomSubscriptionOrder(List<Long> existingOrder, List<Long> visibleOrder) {
+        List<Long> base = new ArrayList<>(new LinkedHashSet<>(existingOrder));
+        List<Long> uniqueVisible = new ArrayList<>(new LinkedHashSet<>(visibleOrder));
+        Set<Long> visibleSet = new HashSet<>(uniqueVisible);
+        for (Long id : uniqueVisible) {
+            if (!base.contains(id)) {
+                base.add(id);
+            }
+        }
+        List<Long> result = new ArrayList<>(base.size());
+        int visibleIdx = 0;
+        for (Long id : base) {
+            if (visibleSet.contains(id)) {
+                result.add(uniqueVisible.get(visibleIdx));
+                visibleIdx++;
+            } else {
+                result.add(id);
+            }
+        }
+        return result;
     }
 }

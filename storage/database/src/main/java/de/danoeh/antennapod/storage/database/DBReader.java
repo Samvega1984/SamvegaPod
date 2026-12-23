@@ -28,6 +28,7 @@ import de.danoeh.antennapod.model.download.DownloadResult;
 import de.danoeh.antennapod.storage.database.mapper.ChapterCursor;
 import de.danoeh.antennapod.storage.database.mapper.DownloadResultCursor;
 import de.danoeh.antennapod.storage.database.mapper.FeedCursor;
+import de.danoeh.antennapod.storage.preferences.UserPreferences;
 import de.danoeh.antennapod.storage.database.mapper.FeedItemCursor;
 
 /**
@@ -731,6 +732,9 @@ public final class DBReader {
                     }
                 };
                 break;
+            case CUSTOM:
+                comparator = buildCustomFeedOrderComparator(UserPreferences.getCustomSubscriptionOrder());
+                break;
             default:
                 final Map<Long, Long> recentPubDates = adapter.getMostRecentItemDates();
                 comparator = (lhs, rhs) -> {
@@ -838,5 +842,30 @@ public final class DBReader {
         } finally {
             adapter.close();
         }
+    }
+
+    static Comparator<Feed> buildCustomFeedOrderComparator(@NonNull List<Long> customOrder) {
+        Map<Long, Integer> indexMap = new HashMap<>(customOrder.size());
+        for (int i = 0; i < customOrder.size(); i++) {
+            indexMap.put(customOrder.get(i), i);
+        }
+        return (lhs, rhs) -> {
+            Integer idxLhs = indexMap.get(lhs.getId());
+            Integer idxRhs = indexMap.get(rhs.getId());
+            int posLhs = idxLhs != null ? idxLhs : Integer.MAX_VALUE;
+            int posRhs = idxRhs != null ? idxRhs : Integer.MAX_VALUE;
+            if (posLhs != posRhs) {
+                return Integer.compare(posLhs, posRhs);
+            }
+            String t1 = lhs.getTitle();
+            String t2 = rhs.getTitle();
+            if (t1 == null) {
+                return t2 == null ? 0 : 1;
+            }
+            if (t2 == null) {
+                return -1;
+            }
+            return t1.compareToIgnoreCase(t2);
+        };
     }
 }

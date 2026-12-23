@@ -5,15 +5,18 @@ import android.content.SharedPreferences;
 import android.os.Bundle;
 import android.util.Log;
 import android.view.ContextMenu;
+import android.view.HapticFeedbackConstants;
 import android.view.LayoutInflater;
 import android.view.MenuItem;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.ProgressBar;
 import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
 import androidx.core.util.Pair;
 import androidx.fragment.app.Fragment;
 import androidx.recyclerview.widget.GridLayoutManager;
+import androidx.recyclerview.widget.ItemTouchHelper;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout;
@@ -21,6 +24,7 @@ import com.google.android.material.appbar.AppBarLayout;
 import com.google.android.material.appbar.CollapsingToolbarLayout;
 import com.google.android.material.appbar.MaterialToolbar;
 import com.google.android.material.floatingactionbutton.FloatingActionButton;
+import com.google.android.material.snackbar.Snackbar;
 import de.danoeh.antennapod.R;
 import de.danoeh.antennapod.activity.MainActivity;
 import de.danoeh.antennapod.event.FeedItemEvent;
@@ -28,6 +32,7 @@ import de.danoeh.antennapod.event.FeedListUpdateEvent;
 import de.danoeh.antennapod.event.FeedUpdateRunningEvent;
 import de.danoeh.antennapod.model.feed.Feed;
 import de.danoeh.antennapod.model.feed.FeedItemFilter;
+import de.danoeh.antennapod.model.feed.FeedOrder;
 import de.danoeh.antennapod.model.feed.FeedPreferences;
 import de.danoeh.antennapod.model.feed.SubscriptionsFilter;
 import de.danoeh.antennapod.net.download.serviceinterface.FeedUpdateManager;
@@ -97,6 +102,9 @@ public class SubscriptionFragment extends Fragment
     private RecyclerView.ItemDecoration itemDecoration;
     private List<Feed> feeds;
     private int stateToShow = Feed.STATE_SUBSCRIBED;
+    private int dragStartPosition = RecyclerView.NO_POSITION;
+    private boolean dragMoved = false;
+    private boolean suppressNextFeedOrderReload = false;
 
     public static SubscriptionFragment newInstance(int state) {
         SubscriptionFragment fragment = new SubscriptionFragment();
@@ -153,8 +161,12 @@ public class SubscriptionFragment extends Fragment
             }
         };
         setColumnNumber(prefs.getInt(PREF_NUM_COLUMNS, getDefaultNumOfColumns()));
+        subscriptionAdapter.setDragReorderEnabled(stateToShow == Feed.STATE_SUBSCRIBED);
         subscriptionAdapter.setOnSelectModeListener(this);
         subscriptionRecycler.setAdapter(subscriptionAdapter);
+        if (stateToShow == Feed.STATE_SUBSCRIBED) {
+            attachDragToReorderHelper();
+        }
         setupEmptyView();
 
         progressBar = root.findViewById(R.id.progressBar);
@@ -498,8 +510,116 @@ public class SubscriptionFragment extends Fragment
         return TagMenuHandler.onMenuItemClicked(this, selectedTag, item, tagAdapter);
     }
 
+    private void attachDragToReorderHelper() {
+        ItemTouchHelper.Callback callback = new ItemTouchHelper.Callback() {
+            @Override
+            public boolean isLongPressDragEnabled() {
+                return stateToShow == Feed.STATE_SUBSCRIBED && !subscriptionAdapter.inActionMode();
+            }
+
+            @Override
+            public boolean isItemViewSwipeEnabled() {
+                return false;
+            }
+
+            @Override
+            public int getMovementFlags(@NonNull RecyclerView recyclerView,
+                                        @NonNull RecyclerView.ViewHolder viewHolder) {
+                if (stateToShow != Feed.STATE_SUBSCRIBED || subscriptionAdapter.inActionMode()) {
+                    return makeMovementFlags(0, 0);
+                }
+                int dragFlags = ItemTouchHelper.UP | ItemTouchHelper.DOWN;
+                if (recyclerView.getLayoutManager() instanceof GridLayoutManager gridLayoutManager
+                        && gridLayoutManager.getSpanCount() > 1) {
+                    dragFlags |= ItemTouchHelper.START | ItemTouchHelper.END;
+                }
+                return makeMovementFlags(dragFlags, 0);
+            }
+
+            @Override
+            public void onSelectedChanged(@Nullable RecyclerView.ViewHolder viewHolder, int actionState) {
+                super.onSelectedChanged(viewHolder, actionState);
+                if (actionState == ItemTouchHelper.ACTION_STATE_DRAG && viewHolder != null) {
+                    dragStartPosition = viewHolder.getBindingAdapterPosition();
+                    dragMoved = false;
+                    swipeRefreshLayout.setEnabled(false);
+                    viewHolder.itemView.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+                    float liftPx = SubscriptionsRecyclerAdapter.convertDpToPixel(requireContext(), 8f);
+                    viewHolder.itemView.animate()
+                            .scaleX(1.06f)
+                            .scaleY(1.06f)
+                            .alpha(0.92f)
+                            .translationZ(liftPx)
+                            .setDuration(120)
+                            .start();
+                }
+            }
+
+            @Override
+            public boolean onMove(@NonNull RecyclerView recyclerView,
+                                  @NonNull RecyclerView.ViewHolder source,
+                                  @NonNull RecyclerView.ViewHolder target) {
+                int from = source.getBindingAdapterPosition();
+                int to = target.getBindingAdapterPosition();
+                if (subscriptionAdapter.moveItem(from, to)) {
+                    dragMoved = true;
+                    return true;
+                }
+                return false;
+            }
+
+            @Override
+            public void onSwiped(@NonNull RecyclerView.ViewHolder viewHolder, int direction) {
+            }
+
+            @Override
+            public void clearView(@NonNull RecyclerView recyclerView,
+                                  @NonNull RecyclerView.ViewHolder viewHolder) {
+                super.clearView(recyclerView, viewHolder);
+                viewHolder.itemView.animate()
+                        .scaleX(1.0f)
+                        .scaleY(1.0f)
+                        .alpha(1.0f)
+                        .translationZ(0f)
+                        .setDuration(120)
+                        .start();
+                swipeRefreshLayout.setEnabled(true);
+                if (dragMoved) {
+                    dragMoved = false;
+                    dragStartPosition = RecyclerView.NO_POSITION;
+                    List<Long> mergedOrder = UserPreferences.mergeCustomSubscriptionOrder(
+                            UserPreferences.getCustomSubscriptionOrder(),
+                            subscriptionAdapter.getFeedIds());
+                    UserPreferences.setCustomSubscriptionOrder(mergedOrder);
+                    boolean switchedToCustom = UserPreferences.getFeedOrder() != FeedOrder.CUSTOM;
+                    if (switchedToCustom) {
+                        UserPreferences.setFeedOrder(FeedOrder.CUSTOM);
+                    }
+                    suppressNextFeedOrderReload = true;
+                    EventBus.getDefault().post(new FeedListUpdateEvent(Collections.emptyList()));
+                    if (switchedToCustom && getView() != null) {
+                        Snackbar.make(getView(), R.string.subscriptions_custom_order_saved,
+                                Snackbar.LENGTH_SHORT).show();
+                    }
+                } else if (dragStartPosition != RecyclerView.NO_POSITION
+                        && !subscriptionAdapter.inActionMode()) {
+                    int pos = dragStartPosition;
+                    dragStartPosition = RecyclerView.NO_POSITION;
+                    subscriptionAdapter.startSelectMode(pos);
+                } else {
+                    dragStartPosition = RecyclerView.NO_POSITION;
+                }
+            }
+        };
+        new ItemTouchHelper(callback).attachToRecyclerView(subscriptionRecycler);
+    }
+
     @Subscribe(threadMode = ThreadMode.MAIN)
     public void onFeedListChanged(FeedListUpdateEvent event) {
+        if (suppressNextFeedOrderReload) {
+            suppressNextFeedOrderReload = false;
+            return;
+        }
         loadSubscriptionsAndTags();
     }
 
