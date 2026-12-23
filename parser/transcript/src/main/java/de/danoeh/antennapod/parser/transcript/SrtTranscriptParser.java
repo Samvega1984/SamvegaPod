@@ -62,14 +62,14 @@ public class SrtTranscriptParser {
                     spanStartTimecode = startTimecode;
                 }
                 duration += endTimecode - startTimecode;
-                do {
+                while (iter.hasNext()) {
                     line = iter.next();
                     if (StringUtil.isBlank(line)) {
                         break;
                     }
                     body.append(line.strip());
                     body.append(" ");
-                } while (iter.hasNext());
+                }
             }
 
             if (body.indexOf(": ") != -1) {

@@ -296,7 +296,7 @@ public class FeedItemlistFragment extends Fragment implements AdapterView.OnItem
     @Override
     public boolean onMenuItemClick(MenuItem item) {
         if (feed == null) {
-            EventBus.getDefault().post(getString(R.string.please_wait_for_data));
+            EventBus.getDefault().post(new MessageEvent(getString(R.string.please_wait_for_data)));
             return true;
         }
         if (item.getItemId() == R.id.visit_website_item) {
@@ -641,7 +641,11 @@ public class FeedItemlistFragment extends Fragment implements AdapterView.OnItem
         }
         disposable = Observable.fromCallable(
                 () -> {
-                    feed = DBReader.getFeed(feedID, true, 0, page * EPISODES_PER_PAGE);
+                    Feed loadedFeed = DBReader.getFeed(feedID, true, 0, page * EPISODES_PER_PAGE);
+                    if (loadedFeed == null) {
+                        throw new IllegalStateException("Feed not found: " + feedID);
+                    }
+                    feed = loadedFeed;
                     int count = DBReader.getFeedEpisodeCount(feed.getId(), feed.getItemFilter());
                     return new Pair<>(feed, count);
                 })
@@ -661,6 +665,9 @@ public class FeedItemlistFragment extends Fragment implements AdapterView.OnItem
                         scrollPosition = null;
                     }, error -> {
                         feed = null;
+                        if (viewBinding != null) {
+                            viewBinding.progressBar.setVisibility(View.GONE);
+                        }
                         refreshHeaderView();
                         adapter.setDummyViews(0);
                         adapter.updateItems(Collections.emptyList());
@@ -711,7 +718,9 @@ public class FeedItemlistFragment extends Fragment implements AdapterView.OnItem
                 viewBinding.recyclerView.smoothScrollToPosition(0);
                 break;
             case KeyEvent.KEYCODE_B:
-                viewBinding.recyclerView.smoothScrollToPosition(adapter.getItemCount() - 1);
+                if (adapter != null && adapter.getItemCount() > 0) {
+                    viewBinding.recyclerView.smoothScrollToPosition(adapter.getItemCount() - 1);
+                }
                 break;
             default:
                 break;

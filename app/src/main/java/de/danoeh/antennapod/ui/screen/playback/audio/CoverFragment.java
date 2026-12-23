@@ -162,20 +162,25 @@ public class CoverFragment extends Fragment {
                 + "・"
                 + "\u00A0"
                 + StringUtils.replace(StringUtils.stripToEmpty(pubDateStr), " ", "\u00A0"));
-        viewBinding.txtvPodcastTitle.setOnClickListener(v -> openFeed(media.getItem().getFeed()));
+        viewBinding.txtvPodcastTitle.setOnClickListener(v -> {
+            if (media.getItem() != null) {
+                openFeed(media.getItem().getFeed());
+            }
+        });
         viewBinding.txtvPodcastTitle.setOnLongClickListener(v -> copyText(media.getFeedTitle()));
         viewBinding.txtvEpisodeTitle.setText(media.getEpisodeTitle());
         viewBinding.txtvEpisodeTitle.setOnLongClickListener(v -> copyText(media.getEpisodeTitle()));
         viewBinding.txtvEpisodeTitle.setOnClickListener(v -> {
             int lines = viewBinding.txtvEpisodeTitle.getLineCount();
             int animUnit = 1500;
-            if (lines > viewBinding.txtvEpisodeTitle.getMaxLines()) {
+            int maxLines = viewBinding.txtvEpisodeTitle.getMaxLines();
+            if (maxLines > 0 && lines > maxLines) {
                 int titleHeight = viewBinding.txtvEpisodeTitle.getHeight()
                         - viewBinding.txtvEpisodeTitle.getPaddingTop()
                         - viewBinding.txtvEpisodeTitle.getPaddingBottom();
                 ObjectAnimator verticalMarquee = ObjectAnimator.ofInt(
-                        viewBinding.txtvEpisodeTitle, "scrollY", 0, (lines - viewBinding.txtvEpisodeTitle.getMaxLines())
-                                        * (titleHeight / viewBinding.txtvEpisodeTitle.getMaxLines()))
+                        viewBinding.txtvEpisodeTitle, "scrollY", 0, (lines - maxLines)
+                                        * (titleHeight / maxLines))
                         .setDuration(lines * animUnit);
                 ObjectAnimator fadeOut = ObjectAnimator.ofFloat(
                         viewBinding.txtvEpisodeTitle, "alpha", 0);
@@ -231,8 +236,9 @@ public class CoverFragment extends Fragment {
 
     private void refreshChapterData(int chapterIndex) {
         List<Chapter> chapters = media.getChapters();
-        if (chapterIndex > -1 && chapters != null) {
-            if (media.getPosition() > media.getDuration() || chapterIndex >= chapters.size() - 1) {
+        if (chapterIndex > -1 && chapters != null && !chapters.isEmpty()) {
+            if ((media.getDuration() > 0 && media.getPosition() > media.getDuration())
+                    || chapterIndex >= chapters.size() - 1) {
                 displayedChapterIndex = chapters.size() - 1;
                 viewBinding.butNextChapter.setVisibility(View.INVISIBLE);
             } else {
@@ -248,7 +254,8 @@ public class CoverFragment extends Fragment {
     }
 
     private Chapter getCurrentChapter() {
-        if (media == null || media.getChapters() == null || displayedChapterIndex == -1) {
+        if (media == null || media.getChapters() == null
+                || displayedChapterIndex < 0 || displayedChapterIndex >= media.getChapters().size()) {
             return null;
         }
         return media.getChapters().get(displayedChapterIndex);
@@ -371,6 +378,9 @@ public class CoverFragment extends Fragment {
         }
         boolean showVideo = mediaController.getDeviceInfo().playbackType != DeviceInfo.PLAYBACK_TYPE_REMOTE;
         viewBinding.videoPlayerView.setVisibility(showVideo ? View.VISIBLE : View.GONE);
+        if (!isAdded() || !(getActivity() instanceof MainActivity)) {
+            return;
+        }
         int sheetState = ((MainActivity) requireActivity()).getBottomSheet().getState();
         boolean sheetVisible = sheetState != BottomSheetBehavior.STATE_COLLAPSED
                 && sheetState != BottomSheetBehavior.STATE_HIDDEN;
@@ -396,7 +406,9 @@ public class CoverFragment extends Fragment {
     @Override
     public void onStop() {
         super.onStop();
-
+        if (disposable != null) {
+            disposable.dispose();
+        }
         EventBus.getDefault().unregister(this);
         releaseVideoPlayer();
     }
@@ -438,6 +450,9 @@ public class CoverFragment extends Fragment {
     }
 
     private void displayCoverImage() {
+        if (!isAdded() || viewBinding == null || media == null) {
+            return;
+        }
         RequestOptions options = new RequestOptions()
                 .dontAnimate()
                 .transform(new FitCenter(),
@@ -450,7 +465,8 @@ public class CoverFragment extends Fragment {
                         .apply(options))
                 .apply(options);
 
-        if (displayedChapterIndex == -1 || media == null || media.getChapters() == null
+        if (displayedChapterIndex < 0 || media.getChapters() == null
+                || displayedChapterIndex >= media.getChapters().size()
                 || TextUtils.isEmpty(media.getChapters().get(displayedChapterIndex).getImageUrl())) {
             cover.into(viewBinding.imgvCover);
         } else {

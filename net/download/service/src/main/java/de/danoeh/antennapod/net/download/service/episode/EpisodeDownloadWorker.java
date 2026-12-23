@@ -196,7 +196,7 @@ public class EpisodeDownloadWorker extends Worker {
         }
 
         if (status.getReason() == DownloadError.ERROR_HTTP_DATA_ERROR
-                && Integer.parseInt(status.getReasonDetailed()) == 416) {
+                && "416".equals(status.getReasonDetailed())) {
             Log.d(TAG, "Requested invalid range, restarting download from the beginning");
             FileUtils.deleteQuietly(new File(downloader.getDownloadRequest().getDestination()));
             sendMessage(request.getTitle(), false);
@@ -232,6 +232,9 @@ public class EpisodeDownloadWorker extends Worker {
 
     private void sendMessage(String episodeTitle, boolean isImmediateFail) {
         boolean retrying = !isLastRunAttempt() && !isImmediateFail;
+        if (episodeTitle == null) {
+            episodeTitle = "";
+        }
         if (episodeTitle.length() > 20) {
             episodeTitle = episodeTitle.substring(0, 19) + "…";
         }

@@ -133,10 +133,14 @@ public class Media3PlaybackService extends MediaLibraryService {
     private int playbackStartPosition = -1;
     private int playedDurationCountedUntil = -1;
     private SleepTimer sleepTimer;
+    private static final int INVALID_AUDIO_SESSION_ID = 0;
     @Nullable
     private LoudnessEnhancer loudnessEnhancer = null;
     @Nullable
     private Equalizer voiceBoostEqualizer = null;
+    private int currentAudioSessionId = INVALID_AUDIO_SESSION_ID;
+    private int failedLoudnessSessionId = INVALID_AUDIO_SESSION_ID;
+    private int failedEqualizerSessionId = INVALID_AUDIO_SESSION_ID;
     @Nullable
     private Boolean carVoiceBoostOverride = null;
     private boolean wasAutoConnected = false;
@@ -168,8 +172,14 @@ public class Media3PlaybackService extends MediaLibraryService {
         exoPlayer.addListener(new Player.Listener() {
             @Override
             public void onAudioSessionIdChanged(int audioSessionId) {
-                initLoudnessEnhancer(audioSessionId);
-                initVoiceBoostEqualizer(audioSessionId);
+                currentAudioSessionId = audioSessionId;
+                releaseAudioEffects();
+                failedLoudnessSessionId = INVALID_AUDIO_SESSION_ID;
+                failedEqualizerSessionId = INVALID_AUDIO_SESSION_ID;
+                if (player != null) {
+                    applyVolumeAdaption(1.0f);
+                }
+                applyVoiceBoost();
             }
 
             @Override
@@ -178,8 +188,6 @@ public class Media3PlaybackService extends MediaLibraryService {
                         .setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, width == 0 || height == 0).build());
             }
         });
-        initLoudnessEnhancer(exoPlayer.getAudioSessionId());
-        initVoiceBoostEqualizer(exoPlayer.getAudioSessionId());
         Player maybeCastPlayer = CastPlayerWrapper.wrap(exoPlayer, this);
         player = new ForwardingPlayer(maybeCastPlayer) {
             @Override
@@ -1400,6 +1408,17 @@ public class Media3PlaybackService extends MediaLibraryService {
         }
     }
 
+    static boolean shouldSkipEpisodeOnNextChapter(@Nullable List<Chapter> chapters, int currentPositionMs) {
+        if (chapters == null) {
+            return false;
+        }
+        if (chapters.isEmpty()) {
+            return true;
+        }
+        int nextChapter = Chapter.getAfterPosition(chapters, currentPositionMs) + 1;
+        return nextChapter >= chapters.size();
+    }
+
     @UnstableApi
     private void seekToNextChapter() {
         if (currentPlayable == null || player == null) {
@@ -1407,21 +1426,18 @@ public class Media3PlaybackService extends MediaLibraryService {
         }
         List<Chapter> chapters = currentPlayable.getChapters();
         if (chapters == null) {
+            return;
+        }
+
+        int currentPosition = (int) player.getCurrentPosition();
+        if (shouldSkipEpisodeOnNextChapter(chapters, currentPosition)) {
             if (currentPlayable.getItem() != null) {
                 startNextInQueue(currentPlayable, true, false);
             }
             return;
         }
 
-        int nextChapter = Chapter.getAfterPosition(chapters, (int) player.getCurrentPosition()) + 1;
-
-        if (chapters.size() < nextChapter + 1) {
-            if (currentPlayable.getItem() != null) {
-                startNextInQueue(currentPlayable, true, false);
-            }
-            return;
-        }
-
+        int nextChapter = Chapter.getAfterPosition(chapters, currentPosition) + 1;
         player.seekTo(chapters.get(nextChapter).getStart());
     }
 
@@ -1799,8 +1815,33 @@ public class Media3PlaybackService extends MediaLibraryService {
         }
     }
 
+    static boolean isValidAudioSessionId(int audioSessionId) {
+        return audioSessionId > INVALID_AUDIO_SESSION_ID;
+    }
+
+    private void releaseAudioEffects() {
+        if (loudnessEnhancer != null) {
+            try {
+                loudnessEnhancer.release();
+            } catch (Exception e) {
+                Log.d(TAG, e.toString());
+            }
+            loudnessEnhancer = null;
+        }
+        if (voiceBoostEqualizer != null) {
+            try {
+                voiceBoostEqualizer.release();
+            } catch (Exception e) {
+                Log.d(TAG, e.toString());
+            }
+            voiceBoostEqualizer = null;
+        }
+    }
+
     private void initLoudnessEnhancer(int audioSessionId) {
-        if (!VolumeAdaptionSetting.isBoostSupported()) {
+        if (!VolumeAdaptionSetting.isBoostSupported()
+                || !isValidAudioSessionId(audioSessionId)
+                || audioSessionId == failedLoudnessSessionId) {
             return;
         }
         LoudnessEnhancer oldEnhancer = this.loudnessEnhancer;
@@ -1816,7 +1857,15 @@ public class Media3PlaybackService extends MediaLibraryService {
             this.loudnessEnhancer = newEnhancer;
         } catch (Exception e) {
             Log.d(TAG, e.toString());
+            if (oldEnhancer != null) {
+                try {
+                    oldEnhancer.release();
+                } catch (Exception releaseError) {
+                    Log.d(TAG, releaseError.toString());
+                }
+            }
             this.loudnessEnhancer = null;
+            this.failedLoudnessSessionId = audioSessionId;
         }
     }
 
@@ -1876,6 +1925,9 @@ public class Media3PlaybackService extends MediaLibraryService {
     }
 
     private void initVoiceBoostEqualizer(int audioSessionId) {
+        if (!isValidAudioSessionId(audioSessionId) || audioSessionId == failedEqualizerSessionId) {
+            return;
+        }
         Equalizer oldEq = this.voiceBoostEqualizer;
         try {
             Equalizer newEq = new Equalizer(0, audioSessionId);
@@ -1883,35 +1935,54 @@ public class Media3PlaybackService extends MediaLibraryService {
                 oldEq.release();
             }
             this.voiceBoostEqualizer = newEq;
-            applyVoiceBoost();
         } catch (Exception e) {
             Log.d(TAG, e.toString());
+            if (oldEq != null) {
+                try {
+                    oldEq.release();
+                } catch (Exception releaseError) {
+                    Log.d(TAG, releaseError.toString());
+                }
+            }
             this.voiceBoostEqualizer = null;
+            this.failedEqualizerSessionId = audioSessionId;
         }
     }
 
     private void applyVoiceBoost() {
+        boolean enabled = resolveEffectiveVoiceBoost(
+                UserPreferences.isVoiceBoostEnabled(),
+                UserPreferences.isAndroidAutoCarVoiceBoostEnabled(),
+                isAndroidAutoConnected(),
+                carVoiceBoostOverride);
+        if (!enabled) {
+            Equalizer existing = this.voiceBoostEqualizer;
+            if (existing != null) {
+                try {
+                    existing.setEnabled(false);
+                } catch (Exception e) {
+                    Log.d(TAG, e.toString());
+                }
+            }
+            return;
+        }
+        if (this.voiceBoostEqualizer == null) {
+            initVoiceBoostEqualizer(currentAudioSessionId);
+        }
         Equalizer eq = this.voiceBoostEqualizer;
         if (eq == null) {
             return;
         }
         try {
-            boolean enabled = resolveEffectiveVoiceBoost(
-                    UserPreferences.isVoiceBoostEnabled(),
-                    UserPreferences.isAndroidAutoCarVoiceBoostEnabled(),
-                    isAndroidAutoConnected(),
-                    carVoiceBoostOverride);
-            if (enabled) {
-                short[] range = eq.getBandLevelRange();
-                short minLevel = range[0];
-                short maxLevel = range[1];
-                short numBands = eq.getNumberOfBands();
-                for (short band = 0; band < numBands; band++) {
-                    int centerFreq = eq.getCenterFreq(band);
-                    eq.setBandLevel(band, computeVoiceBoostGain(centerFreq, minLevel, maxLevel));
-                }
+            short[] range = eq.getBandLevelRange();
+            short minLevel = range[0];
+            short maxLevel = range[1];
+            short numBands = eq.getNumberOfBands();
+            for (short band = 0; band < numBands; band++) {
+                int centerFreq = eq.getCenterFreq(band);
+                eq.setBandLevel(band, computeVoiceBoostGain(centerFreq, minLevel, maxLevel));
             }
-            eq.setEnabled(enabled);
+            eq.setEnabled(true);
         } catch (Exception e) {
             Log.d(TAG, e.toString());
         }
@@ -1921,6 +1992,9 @@ public class Media3PlaybackService extends MediaLibraryService {
         float v = baseVolume * volumeAdaptionFactor;
         if (v > 1) {
             player.setVolume(1.0f);
+            if (loudnessEnhancer == null) {
+                initLoudnessEnhancer(currentAudioSessionId);
+            }
             try {
                 if (loudnessEnhancer != null) {
                     loudnessEnhancer.setEnabled(true);

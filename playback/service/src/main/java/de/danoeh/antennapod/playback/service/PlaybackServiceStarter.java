@@ -22,6 +22,9 @@ public class PlaybackServiceStarter {
     }
 
     public void start() {
+        if (context == null || media == null) {
+            return;
+        }
         PlaybackController.bindToMedia3Service(context, controller -> {
             if (controller.getCurrentMediaItem() != null
                     && ("" + media.getId()).equals(controller.getCurrentMediaItem().mediaId)) {

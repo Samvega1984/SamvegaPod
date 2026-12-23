@@ -17,6 +17,9 @@ import java.util.concurrent.ExecutionException;
 public abstract class PlaybackController {
 
     public static void bindToMedia3Service(Context context, Consumer<MediaController> consumer) {
+        if (context == null) {
+            return;
+        }
         SessionToken sessionToken = new SessionToken(context,
                 new ComponentName(context, Media3PlaybackService.class));
         ListenableFuture<MediaController> controllerFuture =

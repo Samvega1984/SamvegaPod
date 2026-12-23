@@ -31,6 +31,7 @@ public class ResizingOkHttpStreamFetcher extends OkHttpStreamFetcher {
     private FileInputStream stream;
     private File tempIn;
     private File tempOut;
+    private volatile boolean cancelled = false;
 
     public ResizingOkHttpStreamFetcher(Call.Factory client, GlideUrl url) {
         super(client, url);
@@ -41,23 +42,52 @@ public class ResizingOkHttpStreamFetcher extends OkHttpStreamFetcher {
         super.loadData(priority, new DataFetcher.DataCallback<InputStream>() {
             @Override
             public void onDataReady(@Nullable InputStream data) {
-                if (data == null) {
-                    callback.onDataReady(null);
+                if (data == null || cancelled) {
+                    IOUtils.closeQuietly(data);
+                    if (data == null) {
+                        callback.onDataReady(null);
+                    }
                     return;
                 }
+                boolean copied = false;
+                File localIn = null;
+                File localOut = null;
                 try {
-                    tempIn = File.createTempFile("resize_", null);
-                    tempOut = File.createTempFile("resize_", null);
-                    OutputStream outputStream = new FileOutputStream(tempIn);
-                    IOUtils.copy(data, outputStream);
-                    outputStream.close();
-                    IOUtils.closeQuietly(data);
+                    localIn = File.createTempFile("resize_", null);
+                    synchronized (ResizingOkHttpStreamFetcher.this) {
+                        if (cancelled) {
+                            FileUtils.deleteQuietly(localIn);
+                            IOUtils.closeQuietly(data);
+                            return;
+                        }
+                        tempIn = localIn;
+                    }
+                    try (OutputStream outputStream = new FileOutputStream(localIn)) {
+                        IOUtils.copy(data, outputStream);
+                        copied = true;
+                    } finally {
+                        IOUtils.closeQuietly(data);
+                    }
 
-                    if (tempIn.length() <= MAX_FILE_SIZE) {
+                    if (cancelled) {
+                        deleteTempFiles();
+                        return;
+                    }
+
+                    if (localIn.length() <= MAX_FILE_SIZE) {
                         try {
-                            stream = new FileInputStream(tempIn);
-                            callback.onDataReady(stream); // Just deliver the original, non-scaled image
+                            FileInputStream localStream = new FileInputStream(localIn);
+                            synchronized (ResizingOkHttpStreamFetcher.this) {
+                                if (cancelled) {
+                                    IOUtils.closeQuietly(localStream);
+                                    deleteTempFiles();
+                                    return;
+                                }
+                                stream = localStream;
+                            }
+                            callback.onDataReady(localStream); // Just deliver the original, non-scaled image
                         } catch (FileNotFoundException fileNotFoundException) {
+                            deleteTempFiles();
                             callback.onLoadFailed(fileNotFoundException);
                         }
                         return;
@@ -65,7 +95,7 @@ public class ResizingOkHttpStreamFetcher extends OkHttpStreamFetcher {
 
                     BitmapFactory.Options options = new BitmapFactory.Options();
                     options.inJustDecodeBounds = true;
-                    FileInputStream in = new FileInputStream(tempIn);
+                    FileInputStream in = new FileInputStream(localIn);
                     BitmapFactory.decodeStream(in, null, options);
                     IOUtils.closeQuietly(in);
 
@@ -77,26 +107,40 @@ public class ResizingOkHttpStreamFetcher extends OkHttpStreamFetcher {
                             (int) Math.pow(2d, Math.floor(Math.log(sampleSize) / Math.log(2d))));
 
                     options.inJustDecodeBounds = false;
-                    in = new FileInputStream(tempIn);
+                    in = new FileInputStream(localIn);
                     Bitmap bitmap = BitmapFactory.decodeStream(in, null, options);
                     IOUtils.closeQuietly(in);
+                    if (bitmap == null) {
+                        throw new IOException("Unable to decode image");
+                    }
+
+                    localOut = File.createTempFile("resize_", null);
+                    synchronized (ResizingOkHttpStreamFetcher.this) {
+                        if (cancelled) {
+                            bitmap.recycle();
+                            FileUtils.deleteQuietly(localOut);
+                            deleteTempFiles();
+                            return;
+                        }
+                        tempOut = localOut;
+                    }
 
                     Bitmap.CompressFormat format = Build.VERSION.SDK_INT < 30
                             ? Bitmap.CompressFormat.WEBP : Bitmap.CompressFormat.WEBP_LOSSY;
 
                     int quality = 100;
                     while (true) {
-                        FileOutputStream out = new FileOutputStream(tempOut);
-                        bitmap.compress(format, quality, out);
-                        IOUtils.closeQuietly(out);
+                        try (FileOutputStream out = new FileOutputStream(localOut)) {
+                            bitmap.compress(format, quality, out);
+                        }
 
-                        if (tempOut.length() > 3 * MAX_FILE_SIZE && quality >= 45) {
+                        if (localOut.length() > 3 * MAX_FILE_SIZE && quality >= 45) {
                             quality -= 40;
-                        } else if (tempOut.length() > 2 * MAX_FILE_SIZE && quality >= 25) {
+                        } else if (localOut.length() > 2 * MAX_FILE_SIZE && quality >= 25) {
                             quality -= 20;
-                        } else if (tempOut.length() > MAX_FILE_SIZE && quality >= 15) {
+                        } else if (localOut.length() > MAX_FILE_SIZE && quality >= 15) {
                             quality -= 10;
-                        } else if (tempOut.length() > MAX_FILE_SIZE && quality >= 10) {
+                        } else if (localOut.length() > MAX_FILE_SIZE && quality >= 10) {
                             quality -= 5;
                         } else {
                             break;
@@ -104,35 +148,95 @@ public class ResizingOkHttpStreamFetcher extends OkHttpStreamFetcher {
                     }
                     bitmap.recycle();
 
-                    stream = new FileInputStream(tempOut);
-                    callback.onDataReady(stream);
-                    Log.d(TAG, "Compressed image from " + tempIn.length() / 1024
-                            + " to " + tempOut.length() / 1024 + " kB (quality: " + quality + "%)");
+                    if (cancelled) {
+                        deleteTempFiles();
+                        return;
+                    }
+
+                    FileInputStream localStream = new FileInputStream(localOut);
+                    long originalSize = localIn.length();
+                    synchronized (ResizingOkHttpStreamFetcher.this) {
+                        if (cancelled) {
+                            IOUtils.closeQuietly(localStream);
+                            deleteTempFiles();
+                            return;
+                        }
+                        stream = localStream;
+                        FileUtils.deleteQuietly(localIn);
+                        tempIn = null;
+                    }
+                    callback.onDataReady(localStream);
+                    Log.d(TAG, "Compressed image from " + originalSize / 1024
+                            + " to " + localOut.length() / 1024 + " kB (quality: " + quality + "%)");
                 } catch (Throwable e) {
                     e.printStackTrace();
-
-                    try {
-                        stream = new FileInputStream(tempIn);
-                        callback.onDataReady(stream); // Just deliver the original, non-scaled image
-                    } catch (FileNotFoundException fileNotFoundException) {
-                        e.printStackTrace();
-                        callback.onLoadFailed(fileNotFoundException);
+                    synchronized (ResizingOkHttpStreamFetcher.this) {
+                        if (localOut != null) {
+                            FileUtils.deleteQuietly(localOut);
+                            if (tempOut == localOut) {
+                                tempOut = null;
+                            }
+                        }
+                    }
+                    if (!cancelled && copied && localIn != null && localIn.exists() && localIn.length() > 0) {
+                        try {
+                            FileInputStream localStream = new FileInputStream(localIn);
+                            synchronized (ResizingOkHttpStreamFetcher.this) {
+                                if (cancelled) {
+                                    IOUtils.closeQuietly(localStream);
+                                    deleteTempFiles();
+                                    return;
+                                }
+                                stream = localStream;
+                            }
+                            callback.onDataReady(localStream); // Just deliver the original, non-scaled image
+                        } catch (FileNotFoundException fileNotFoundException) {
+                            deleteTempFiles();
+                            fileNotFoundException.printStackTrace();
+                            callback.onLoadFailed(fileNotFoundException);
+                        }
+                    } else {
+                        deleteTempFiles();
+                        callback.onLoadFailed(e instanceof Exception ? (Exception) e : new IOException(e));
                     }
                 }
             }
 
             @Override
             public void onLoadFailed(@NonNull Exception e) {
+                deleteTempFiles();
                 callback.onLoadFailed(e);
             }
         });
     }
 
     @Override
+    public void cancel() {
+        cancelled = true;
+        super.cancel();
+        deleteTempFiles();
+    }
+
+    private synchronized void deleteTempFiles() {
+        if (tempIn == null || FileUtils.deleteQuietly(tempIn)) {
+            tempIn = null;
+        }
+        if (tempOut == null || FileUtils.deleteQuietly(tempOut)) {
+            tempOut = null;
+        }
+    }
+
+    @Override
     public void cleanup() {
-        IOUtils.closeQuietly(stream);
-        FileUtils.deleteQuietly(tempIn);
-        FileUtils.deleteQuietly(tempOut);
+        synchronized (this) {
+            cancelled = true;
+            IOUtils.closeQuietly(stream);
+            stream = null;
+            FileUtils.deleteQuietly(tempIn);
+            tempIn = null;
+            FileUtils.deleteQuietly(tempOut);
+            tempOut = null;
+        }
         super.cleanup();
     }
 }

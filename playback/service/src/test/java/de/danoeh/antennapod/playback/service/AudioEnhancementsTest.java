@@ -1,11 +1,17 @@
 package de.danoeh.antennapod.playback.service;
 
+import androidx.media3.common.C;
+import de.danoeh.antennapod.model.feed.Chapter;
 import de.danoeh.antennapod.model.feed.Feed;
 import de.danoeh.antennapod.model.feed.FeedItem;
 import de.danoeh.antennapod.model.feed.FeedMedia;
 import de.danoeh.antennapod.model.feed.FeedPreferences;
 import de.danoeh.antennapod.model.feed.VolumeAdaptionSetting;
 import org.junit.Test;
+
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -81,5 +87,21 @@ public class AudioEnhancementsTest {
         assertEquals(VolumeAdaptionSetting.HEAVY_BOOST,
                 Media3PlaybackService.resolveEffectiveVolumeAdaption(
                         media, VolumeAdaptionSetting.OFF, VolumeAdaptionSetting.LIGHT_BOOST, true));
+    }
+
+    @Test
+    public void validatesAudioSessionIdAndNextChapterLoadingGuard() {
+        assertFalse(Media3PlaybackService.isValidAudioSessionId(C.AUDIO_SESSION_ID_UNSET));
+        assertFalse(Media3PlaybackService.isValidAudioSessionId(0));
+        assertFalse(Media3PlaybackService.isValidAudioSessionId(-3));
+        assertTrue(Media3PlaybackService.isValidAudioSessionId(42));
+
+        assertFalse(Media3PlaybackService.shouldSkipEpisodeOnNextChapter(null, 5_000));
+        assertTrue(Media3PlaybackService.shouldSkipEpisodeOnNextChapter(Collections.emptyList(), 5_000));
+        List<Chapter> chapters = Arrays.asList(
+                new Chapter(0, "Intro", null, null),
+                new Chapter(60_000, "Main", null, null));
+        assertFalse(Media3PlaybackService.shouldSkipEpisodeOnNextChapter(chapters, 10_000));
+        assertTrue(Media3PlaybackService.shouldSkipEpisodeOnNextChapter(chapters, 65_000));
     }
 }

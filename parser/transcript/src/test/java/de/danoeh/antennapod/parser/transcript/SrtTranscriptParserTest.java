@@ -56,6 +56,17 @@ public class SrtTranscriptParserTest {
     }
 
     @Test
+    public void testParseSrtTrailingTimestampWithoutPayload() {
+        Transcript result = SrtTranscriptParser.parse("1\n"
+                + "00:00:00,000 --> 00:00:06,000\n"
+                + "Hello world.\n\n"
+                + "2\n"
+                + "00:00:06,000 --> 00:00:09,000");
+
+        assertEquals("Hello world.", result.getSegmentAtTime(0L).getWords());
+    }
+
+    @Test
     public void testParse() {
         String type = "application/srr";
         Transcript result;

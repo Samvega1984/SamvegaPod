@@ -145,8 +145,13 @@ public class QueueFragment extends Fragment implements MaterialToolbar.OnMenuIte
         int position;
         switch (event.action) {
             case ADDED:
-                queue.add(event.position, event.item);
-                recyclerAdapter.notifyItemInserted(event.position);
+                if (event.position >= 0 && event.position <= queue.size()) {
+                    queue.add(event.position, event.item);
+                    recyclerAdapter.notifyItemInserted(event.position);
+                } else {
+                    loadItems();
+                    return;
+                }
                 break;
             case SET_QUEUE:
             case SORTED: //Deliberate fall-through
@@ -167,9 +172,12 @@ public class QueueFragment extends Fragment implements MaterialToolbar.OnMenuIte
                 break;
             case MOVED:
                 position = FeedItemEvent.indexOfItemWithId(queue, event.item.getId());
-                if (position >= 0) {
+                if (position >= 0 && event.position >= 0 && event.position < queue.size()) {
                     queue.add(event.position, queue.remove(position));
                     recyclerAdapter.notifyItemMoved(position, event.position);
+                } else if (position >= 0) {
+                    loadItems();
+                    return;
                 }
                 break;
             default:
@@ -249,7 +257,9 @@ public class QueueFragment extends Fragment implements MaterialToolbar.OnMenuIte
                 recyclerView.smoothScrollToPosition(0);
                 break;
             case KeyEvent.KEYCODE_B:
-                recyclerView.smoothScrollToPosition(recyclerAdapter.getItemCount() - 1);
+                if (recyclerAdapter != null && recyclerAdapter.getItemCount() > 0) {
+                    recyclerView.smoothScrollToPosition(recyclerAdapter.getItemCount() - 1);
+                }
                 break;
             default:
                 break;
@@ -503,9 +513,9 @@ public class QueueFragment extends Fragment implements MaterialToolbar.OnMenuIte
             if (UserPreferences.timeRespectsSpeed()) {
                 playbackSpeed = PlaybackSpeedUtils.getCurrentPlaybackSpeed(item.getMedia());
             }
-            if (item.getMedia() != null) {
-                long itemTimeLeft = item.getMedia().getDuration() - item.getMedia().getPosition();
-                timeLeft += (long) (itemTimeLeft / playbackSpeed);
+            if (item.getMedia() != null && item.getMedia().getDuration() > 0) {
+                long itemTimeLeft = Math.max(0L, item.getMedia().getDuration() - item.getMedia().getPosition());
+                timeLeft += (long) (itemTimeLeft / Math.max(0.1f, playbackSpeed));
             }
         }
         String episodes = getResources().getQuantityString(R.plurals.num_episodes, queue.size(), queue.size());

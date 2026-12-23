@@ -8,8 +8,11 @@ import org.junit.Test;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.concurrent.TimeUnit;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
 
 public class FeedUpdateWorkerTagFilterTest {
 
@@ -40,6 +43,15 @@ public class FeedUpdateWorkerTagFilterTest {
 
         FeedUpdateWorker.filterFeedsForTag(list, "");
         assertEquals(2, list.size());
+    }
+
+    @Test
+    public void automaticRefreshRespectsConfiguredIntervalWithVariation() {
+        long now = 1_700_000_000_000L;
+        assertFalse(FeedUpdateWorker.shouldSkipAutomaticRefresh(now - TimeUnit.MINUTES.toMillis(60), now, 60));
+        assertFalse(FeedUpdateWorker.shouldSkipAutomaticRefresh(now - TimeUnit.MINUTES.toMillis(50), now, 60));
+        assertTrue(FeedUpdateWorker.shouldSkipAutomaticRefresh(now - TimeUnit.MINUTES.toMillis(30), now, 60));
+        assertFalse(FeedUpdateWorker.shouldSkipAutomaticRefresh(now - TimeUnit.MINUTES.toMillis(1), now, 10));
     }
 
     private Feed feedWithTag(String tag) {

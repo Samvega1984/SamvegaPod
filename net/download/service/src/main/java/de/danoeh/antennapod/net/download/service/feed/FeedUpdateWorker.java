@@ -83,8 +83,8 @@ public class FeedUpdateWorker extends Worker {
                     continue;
                 }
                 if (isAutomaticRefresh && isAutomaticRefreshEnabled
-                        && feed.getLastRefreshAttempt() > System.currentTimeMillis() - JOB_SCHEDULE_TIME_VARIATION
-                            - TimeUnit.MINUTES.toMillis(UserPreferences.getUpdateInterval())) {
+                        && shouldSkipAutomaticRefresh(feed.getLastRefreshAttempt(),
+                        System.currentTimeMillis(), UserPreferences.getUpdateInterval())) {
                     // Recently updated, no need to automatically check again
                     itr.remove();
                     continue;
@@ -120,6 +120,12 @@ public class FeedUpdateWorker extends Worker {
         notificationManager.cancel(R.id.notification_updating_feeds);
         SynchronizationQueue.getInstance().syncImmediately();
         return Result.success();
+    }
+
+    static boolean shouldSkipAutomaticRefresh(long lastRefreshAttemptMs, long nowMs, long updateIntervalMinutes) {
+        long minRefreshIntervalMs = Math.max(0L,
+                TimeUnit.MINUTES.toMillis(updateIntervalMinutes) - JOB_SCHEDULE_TIME_VARIATION);
+        return lastRefreshAttemptMs > nowMs - minRefreshIntervalMs;
     }
 
     static void filterFeedsForTag(List<Feed> feeds, @Nullable String feedTag) {

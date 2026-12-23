@@ -104,7 +104,9 @@ public class ItemDescriptionFragment extends Fragment {
             if (media.getItem() == null) {
                 media.setItem(DBReader.getFeedItem(media.getItemId()));
             }
-            DBReader.loadDescriptionOfFeedItem(media.getItem());
+            if (media.getItem() != null) {
+                DBReader.loadDescriptionOfFeedItem(media.getItem());
+            }
             ShownotesCleaner shownotesCleaner = new ShownotesCleaner(
                     context, media.getDescription(), media.getDuration());
             emitter.onSuccess(shownotesCleaner.processShownotes());
@@ -112,7 +114,7 @@ public class ItemDescriptionFragment extends Fragment {
                 .subscribeOn(Schedulers.computation())
                 .observeOn(AndroidSchedulers.mainThread())
                 .subscribe(data -> {
-                    if (TextUtils.equals(loadedData, data)) {
+                    if (webvDescription == null || TextUtils.equals(loadedData, data)) {
                         return;
                     }
                     loadedData = data;
@@ -130,7 +132,11 @@ public class ItemDescriptionFragment extends Fragment {
 
     private void savePreference() {
         Log.d(TAG, "Saving preferences");
-        SharedPreferences prefs = getActivity().getSharedPreferences(PREF, Activity.MODE_PRIVATE);
+        Activity activity = getActivity();
+        if (activity == null) {
+            return;
+        }
+        SharedPreferences prefs = activity.getSharedPreferences(PREF, Activity.MODE_PRIVATE);
         SharedPreferences.Editor editor = prefs.edit();
         if (webvDescription != null) {
             Log.d(TAG, "Saving scroll position: " + webvDescription.getScrollY());
@@ -161,6 +167,9 @@ public class ItemDescriptionFragment extends Fragment {
     }
 
     public void scrollToTop() {
+        if (webvDescription == null) {
+            return;
+        }
         webvDescription.scrollTo(0, 0);
         savePreference();
     }

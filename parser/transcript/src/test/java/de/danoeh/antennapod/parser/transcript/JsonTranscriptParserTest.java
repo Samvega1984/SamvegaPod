@@ -81,4 +81,14 @@ public class JsonTranscriptParserTest {
         result = TranscriptParser.parse(jsonStr, type);
         assertEquals(result, null);
     }
+
+    @Test
+    public void testParseJsonEmptyLookaheadBody() {
+        String emptyBodyJson = "{'version': '1.0.0', 'segments': ["
+                + "{ 'speaker': 'Host', 'startTime': 0.0, 'endTime': 6.0, 'body': 'First line.' },"
+                + "{ 'speaker': 'Host', 'startTime': 6.0, 'endTime': 8.0, 'body': '' }]}";
+
+        Transcript result = JsonTranscriptParser.parse(emptyBodyJson);
+        assertEquals("First line.", result.getSegmentAtTime(0L).getWords());
+    }
 }
