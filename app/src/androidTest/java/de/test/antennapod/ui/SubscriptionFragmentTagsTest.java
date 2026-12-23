@@ -4,6 +4,7 @@ import static androidx.test.espresso.Espresso.onView;
 import static androidx.test.espresso.action.ViewActions.click;
 import static androidx.test.espresso.assertion.ViewAssertions.doesNotExist;
 import static androidx.test.espresso.assertion.ViewAssertions.matches;
+import static androidx.test.espresso.matcher.ViewMatchers.hasDescendant;
 import static androidx.test.espresso.matcher.ViewMatchers.isDisplayed;
 import static androidx.test.espresso.matcher.ViewMatchers.withId;
 import static androidx.test.espresso.matcher.ViewMatchers.withText;
@@ -13,6 +14,7 @@ import static org.hamcrest.Matchers.allOf;
 import android.content.Intent;
 import android.view.View;
 
+import androidx.test.espresso.contrib.RecyclerViewActions;
 import androidx.test.espresso.intent.rule.IntentsTestRule;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.platform.app.InstrumentationRegistry;
@@ -117,7 +119,10 @@ public class SubscriptionFragmentTagsTest {
 
     private void assertFeedsDisplayed(int... ids) {
         for (int id : ids) {
-            onView(allOf(withId(R.id.fallbackTitleLabel), withText(uiTestUtils.hostedFeeds.get(id).getTitle()))).check(matches(isDisplayed()));
+            String title = uiTestUtils.hostedFeeds.get(id).getTitle();
+            onView(withId(R.id.subscriptions_grid))
+                    .perform(RecyclerViewActions.scrollTo(hasDescendant(withText(title))));
+            onView(allOf(withId(R.id.fallbackTitleLabel), withText(title))).check(matches(isDisplayed()));
         }
     }
 

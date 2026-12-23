@@ -50,6 +50,11 @@ public class AboutFragment extends AnimatedPreferenceFragment {
                     .addToBackStack(getString(R.string.contributors)).commit();
             return true;
         });
+        findPreference("about_privacy_policy").setOnPreferenceClickListener((preference) -> {
+            IntentUtils.openInBrowser(getContext(),
+                    "https://github.com/Samvega1984/SamvegaPod/blob/samvegapod/PRIVACY.md");
+            return true;
+        });
         findPreference("about_upstream_attribution").setOnPreferenceClickListener((preference) -> {
             IntentUtils.openInBrowser(getContext(), "https://github.com/Samvega1984/SamvegaPod");
             return true;

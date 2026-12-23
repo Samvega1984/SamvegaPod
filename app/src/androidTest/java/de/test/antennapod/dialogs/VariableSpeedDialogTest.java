@@ -1,6 +1,10 @@
 package de.test.antennapod.dialogs;
 
 import android.content.Intent;
+import android.graphics.Rect;
+import android.view.View;
+import androidx.test.espresso.UiController;
+import androidx.test.espresso.ViewAction;
 import androidx.test.espresso.intent.rule.IntentsTestRule;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.platform.app.InstrumentationRegistry;
@@ -16,6 +20,7 @@ import de.danoeh.antennapod.storage.preferences.PlaybackPreferences;
 import de.danoeh.antennapod.storage.preferences.UserPreferences;
 import de.danoeh.antennapod.ui.screen.playback.VariableSpeedDialog;
 import de.test.antennapod.EspressoTestUtils;
+import org.hamcrest.Matcher;
 import org.junit.Before;
 import org.junit.Rule;
 import org.junit.Test;
@@ -24,6 +29,8 @@ import org.junit.runner.RunWith;
 import java.util.ArrayList;
 import java.util.Date;
 
+import static androidx.test.espresso.Espresso.onView;
+import static androidx.test.espresso.matcher.ViewMatchers.isAssignableFrom;
 import static androidx.test.espresso.matcher.ViewMatchers.isChecked;
 import static androidx.test.espresso.matcher.ViewMatchers.withId;
 import static de.test.antennapod.EspressoTestUtils.waitForViewGlobally;
@@ -67,6 +74,24 @@ public class VariableSpeedDialogTest {
 
         InstrumentationRegistry.getInstrumentation().runOnMainSync(() -> new VariableSpeedDialog()
                 .show(activityRule.getActivity().getSupportFragmentManager(), null));
+        waitForViewGlobally(withId(R.id.speed_seek_bar), 5000);
+        onView(withId(R.id.skipSilence)).perform(new ViewAction() {
+            @Override
+            public Matcher<View> getConstraints() {
+                return isAssignableFrom(View.class);
+            }
+
+            @Override
+            public String getDescription() {
+                return "request view rectangle on screen";
+            }
+
+            @Override
+            public void perform(UiController uiController, View view) {
+                view.requestRectangleOnScreen(new Rect(0, 0, view.getWidth(), view.getHeight()), true);
+                uiController.loopMainThreadUntilIdle();
+            }
+        });
         waitForViewGlobally(allOf(withId(R.id.skipSilence), isChecked()), 5000);
 
         assertFalse(UserPreferences.isSkipSilence());
