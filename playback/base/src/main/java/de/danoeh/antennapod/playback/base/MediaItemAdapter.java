@@ -10,6 +10,7 @@ import android.text.format.DateUtils;
 import de.danoeh.antennapod.net.common.HttpCredentialEncoder;
 import android.util.Log;
 import androidx.annotation.DrawableRes;
+import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.annotation.RawRes;
 import androidx.media.utils.MediaConstants;
@@ -94,7 +95,17 @@ public class MediaItemAdapter {
             }
         }
         String artworkLocation = ImageResourceUtils.getEpisodeListImageLocation(playable);
-        if (artworkLocation != null && artworkLocation.startsWith("http")) {
+        if (forBrowse) {
+            String browseArtworkUrl = artworkLocation;
+            if (TextUtils.isEmpty(browseArtworkUrl) && playable.getItem() != null
+                    && playable.getItem().getFeed() != null) {
+                browseArtworkUrl = playable.getItem().getFeed().getImageUrl();
+            }
+            Uri providerUri = ArtworkContentProvider.buildArtworkUri(context, browseArtworkUrl);
+            if (providerUri != null) {
+                metadataBuilder.setArtworkUri(providerUri);
+            }
+        } else if (artworkLocation != null && artworkLocation.startsWith("http")) {
             metadataBuilder.setArtworkUri(Uri.parse(artworkLocation));
         }
         Bundle extras = new Bundle();
@@ -145,9 +156,32 @@ public class MediaItemAdapter {
                 .build();
     }
 
+    public static String buildNowPlayingSubtitle(@NonNull FeedMedia playable, int chapterIndex) {
+        String base = playable.getFeedTitle();
+        List<Chapter> chapters = playable.getChapters();
+        if (chapters != null && chapterIndex >= 0 && chapterIndex < chapters.size()) {
+            String chapterTitle = chapters.get(chapterIndex).getTitle();
+            if (!TextUtils.isEmpty(chapterTitle)) {
+                return !TextUtils.isEmpty(base) ? base + " • " + chapterTitle : chapterTitle;
+            }
+        }
+        return base != null ? base : "";
+    }
+
     public static MediaItem withChapterArtwork(Context context, MediaItem item,
                                                FeedMedia playable, int chapterIndex) {
+        return withChapterArtwork(context, item, playable, chapterIndex, true);
+    }
+
+    public static MediaItem withChapterArtwork(Context context, MediaItem item,
+                                               FeedMedia playable, int chapterIndex,
+                                               boolean includeChapterArtwork) {
         ThreadUtils.assertNotMainThread();
+        MediaMetadata.Builder metadataBuilder = item.mediaMetadata.buildUpon()
+                .setSubtitle(buildNowPlayingSubtitle(playable, chapterIndex));
+        if (!includeChapterArtwork) {
+            return item.buildUpon().setMediaMetadata(metadataBuilder.build()).build();
+        }
         int iconSize = (int) (128 * context.getResources().getDisplayMetrics().density);
         Bitmap bitmap = loadChapterArtworkBitmap(context, playable, chapterIndex, iconSize);
         if (bitmap == null) {
@@ -162,8 +196,7 @@ public class MediaItemAdapter {
         } else {
             extras.remove(KEY_ARTWORK_URL);
         }
-        MediaMetadata.Builder metadataBuilder = item.mediaMetadata.buildUpon()
-                .setArtworkData(null, null)
+        metadataBuilder.setArtworkData(null, null)
                 .setArtworkUri(artworkUri)
                 .setExtras(extras);
         if (bitmap != null) {
@@ -274,24 +307,9 @@ public class MediaItemAdapter {
         MediaMetadata.Builder metadataBuilder = new MediaMetadata.Builder();
         metadataBuilder.setTitle(feed.getTitle());
 
-        Bitmap bitmap = null;
-        try {
-            int iconSize = (int) (128 * context.getResources().getDisplayMetrics().density);
-            bitmap = Glide.with(context)
-                    .asBitmap()
-                    .onlyRetrieveFromCache(true)
-                    .load(feed.getImageUrl())
-                    .submit(iconSize, iconSize)
-                    .get(500, TimeUnit.MILLISECONDS);
-        } catch (Exception exception) {
-            Log.e(TAG, "Skipping to load artwork bitmap:" + exception.getMessage());
-        }
-        if (bitmap != null) {
-            ByteArrayOutputStream bos = new ByteArrayOutputStream();
-            bitmap.compress(Bitmap.CompressFormat.JPEG, 90, bos);
-            metadataBuilder.setArtworkData(bos.toByteArray(), MediaMetadata.PICTURE_TYPE_FRONT_COVER);
-        } else if (feed.getImageUrl() != null && feed.getImageUrl().startsWith("http")) {
-            metadataBuilder.setArtworkUri(Uri.parse(feed.getImageUrl()));
+        Uri providerUri = ArtworkContentProvider.buildArtworkUri(context, feed.getImageUrl());
+        if (providerUri != null) {
+            metadataBuilder.setArtworkUri(providerUri);
         }
         metadataBuilder.setSubtitle(subtitleOverride != null ? subtitleOverride : feed.getAuthor());
         metadataBuilder.setIsBrowsable(true);

@@ -42,14 +42,16 @@ public class MediaItemAdapterTest {
     public void usesEpisodeCoverWhenEnabled() {
         setUseEpisodeCover(true);
         MediaItem mediaItem = MediaItemAdapter.fromPlayable(context, media, true);
-        assertEquals(Uri.parse(EPISODE_COVER), mediaItem.mediaMetadata.artworkUri);
+        assertEquals(ArtworkContentProvider.buildArtworkUri(context, EPISODE_COVER),
+                mediaItem.mediaMetadata.artworkUri);
     }
 
     @Test
     public void usesPodcastCoverWhenEpisodeCoverDisabled() {
         setUseEpisodeCover(false);
         MediaItem mediaItem = MediaItemAdapter.fromPlayable(context, media, true);
-        assertEquals(Uri.parse(PODCAST_COVER), mediaItem.mediaMetadata.artworkUri);
+        assertEquals(ArtworkContentProvider.buildArtworkUri(context, PODCAST_COVER),
+                mediaItem.mediaMetadata.artworkUri);
     }
 
     @Test

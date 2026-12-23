@@ -1,6 +1,7 @@
 package de.danoeh.antennapod.playback.service;
 
 import android.app.Service;
+import java.util.concurrent.TimeUnit;
 import org.junit.Test;
 
 import static org.junit.Assert.assertEquals;
@@ -31,5 +32,18 @@ public class Media3PlaybackServiceAutoTest {
     public void returnsStartNotStickyUnlessCasting() {
         assertEquals(Service.START_NOT_STICKY, Media3PlaybackService.resolveStartCommandReturnValue(false));
         assertEquals(Service.START_STICKY, Media3PlaybackService.resolveStartCommandReturnValue(true));
+    }
+
+    @Test
+    public void shouldAutoRefreshOnAutoConnectRespectsCooldownAndState() {
+        long cooldown = TimeUnit.MINUTES.toMillis(15);
+        long now = 1_700_000_000_000L;
+        assertTrue(Media3PlaybackService.shouldAutoRefreshOnAutoConnect(true, true, 0L, now, cooldown));
+        assertFalse(Media3PlaybackService.shouldAutoRefreshOnAutoConnect(
+                true, true, now - TimeUnit.MINUTES.toMillis(5), now, cooldown));
+        assertTrue(Media3PlaybackService.shouldAutoRefreshOnAutoConnect(
+                true, true, now - cooldown, now, cooldown));
+        assertFalse(Media3PlaybackService.shouldAutoRefreshOnAutoConnect(false, true, 0L, now, cooldown));
+        assertFalse(Media3PlaybackService.shouldAutoRefreshOnAutoConnect(true, false, 0L, now, cooldown));
     }
 }

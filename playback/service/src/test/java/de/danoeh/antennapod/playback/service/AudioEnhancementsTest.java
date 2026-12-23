@@ -8,6 +8,8 @@ import de.danoeh.antennapod.model.feed.VolumeAdaptionSetting;
 import org.junit.Test;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
 
 public class AudioEnhancementsTest {
 
@@ -42,5 +44,42 @@ public class AudioEnhancementsTest {
                 Media3PlaybackService.resolveEffectiveVolumeAdaption(media, VolumeAdaptionSetting.LIGHT_BOOST));
         assertEquals(VolumeAdaptionSetting.LIGHT_BOOST,
                 Media3PlaybackService.resolveEffectiveVolumeAdaption(null, VolumeAdaptionSetting.LIGHT_BOOST));
+    }
+
+    @Test
+    public void resolveEffectiveVoiceBoostHandlesCarAutoEnableAndOverride() {
+        assertFalse(Media3PlaybackService.resolveEffectiveVoiceBoost(false, false, false, null));
+        assertTrue(Media3PlaybackService.resolveEffectiveVoiceBoost(true, false, false, null));
+        assertFalse(Media3PlaybackService.resolveEffectiveVoiceBoost(false, true, false, null));
+        assertTrue(Media3PlaybackService.resolveEffectiveVoiceBoost(false, true, true, null));
+        assertFalse(Media3PlaybackService.resolveEffectiveVoiceBoost(false, true, true, Boolean.FALSE));
+        assertTrue(Media3PlaybackService.resolveEffectiveVoiceBoost(false, false, true, Boolean.TRUE));
+        assertFalse(Media3PlaybackService.resolveEffectiveVoiceBoost(false, false, false, Boolean.TRUE));
+    }
+
+    @Test
+    public void resolveEffectiveVolumeAdaptionAppliesCarProfileAndRespectsFeedOverride() {
+        Feed feed = new Feed("https://example.com/car.xml", null, "Car Feed");
+        FeedPreferences prefs = new FeedPreferences(1, FeedPreferences.AutoDownloadSetting.GLOBAL,
+                FeedPreferences.AutoDeleteAction.GLOBAL, VolumeAdaptionSetting.OFF,
+                FeedPreferences.NewEpisodesAction.GLOBAL, null, null);
+        feed.setPreferences(prefs);
+        FeedItem item = new FeedItem(1, "Ep", "g1", "https://example.com/ep", null, FeedItem.UNPLAYED, feed);
+        FeedMedia media = new FeedMedia(item, "https://example.com/ep.mp3", 0, "audio/mpeg");
+
+        assertEquals(VolumeAdaptionSetting.OFF,
+                Media3PlaybackService.resolveEffectiveVolumeAdaption(
+                        media, VolumeAdaptionSetting.OFF, VolumeAdaptionSetting.MEDIUM_BOOST, false));
+        assertEquals(VolumeAdaptionSetting.MEDIUM_BOOST,
+                Media3PlaybackService.resolveEffectiveVolumeAdaption(
+                        media, VolumeAdaptionSetting.OFF, VolumeAdaptionSetting.MEDIUM_BOOST, true));
+        assertEquals(VolumeAdaptionSetting.LIGHT_BOOST,
+                Media3PlaybackService.resolveEffectiveVolumeAdaption(
+                        media, VolumeAdaptionSetting.LIGHT_BOOST, null, true));
+
+        prefs.setVolumeAdaptionSetting(VolumeAdaptionSetting.HEAVY_BOOST);
+        assertEquals(VolumeAdaptionSetting.HEAVY_BOOST,
+                Media3PlaybackService.resolveEffectiveVolumeAdaption(
+                        media, VolumeAdaptionSetting.OFF, VolumeAdaptionSetting.LIGHT_BOOST, true));
     }
 }

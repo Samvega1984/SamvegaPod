@@ -1,6 +1,7 @@
 package de.danoeh.antennapod.playback.service.internal;
 
 import android.content.Context;
+import android.net.Uri;
 import android.os.Bundle;
 import androidx.media.utils.MediaConstants;
 import androidx.media3.common.C;
@@ -11,11 +12,14 @@ import androidx.media3.session.LibraryResult;
 import androidx.media3.session.MediaLibraryService;
 import androidx.media3.session.MediaSession;
 import com.google.common.collect.ImmutableList;
+import de.danoeh.antennapod.model.feed.Chapter;
 import de.danoeh.antennapod.model.feed.Feed;
 import de.danoeh.antennapod.model.feed.FeedItem;
 import de.danoeh.antennapod.model.feed.FeedMedia;
+import de.danoeh.antennapod.net.download.serviceinterface.AutoDownloadManager;
 import de.danoeh.antennapod.net.sync.serviceinterface.SynchronizationQueue;
 import de.danoeh.antennapod.net.sync.serviceinterface.SynchronizationQueueStub;
+import de.danoeh.antennapod.playback.base.ArtworkContentProvider;
 import de.danoeh.antennapod.playback.base.MediaItemAdapter;
 import de.danoeh.antennapod.storage.database.DBWriter;
 import de.danoeh.antennapod.storage.database.FeedDatabaseWriter;
@@ -39,6 +43,7 @@ import java.util.concurrent.TimeUnit;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -61,6 +66,7 @@ public class MediaLibrarySessionCallbackTest {
         PodDBAdapter.init(context);
         PodDBAdapter.deleteDatabase();
         SynchronizationQueue.setInstance(new SynchronizationQueueStub());
+        AutoDownloadManager.setInstance(mock(AutoDownloadManager.class));
         callback = new MediaLibrarySessionCallback(context);
     }
 
@@ -355,18 +361,129 @@ public class MediaLibrarySessionCallbackTest {
         when(controllerInfo.getControllerVersion()).thenReturn(1);
         when(controllerInfo.getPackageName()).thenReturn("com.google.android.projection.gearhead");
         UserPreferences.setFullNotificationButtons(
-                Collections.singletonList(UserPreferences.NOTIFICATION_BUTTON_PLAYBACK_SPEED));
+                Collections.singletonList(UserPreferences.NOTIFICATION_BUTTON_SKIP));
+        UserPreferences.setAndroidAutoNowPlayingButtons(Arrays.asList(
+                UserPreferences.AA_BUTTON_PLAYBACK_SPEED,
+                UserPreferences.AA_BUTTON_FAVORITE,
+                UserPreferences.AA_BUTTON_PREVIOUS_CHAPTER,
+                UserPreferences.AA_BUTTON_NEXT_CHAPTER,
+                UserPreferences.AA_BUTTON_VOICE_BOOST,
+                UserPreferences.AA_BUTTON_SKIP_EPISODE));
         MediaLibrarySessionCallback speedCallback = new MediaLibrarySessionCallback(context) {
             @Override
             protected float getCurrentPlaybackSpeed() {
                 return 1.5f;
             }
+
+            @Override
+            protected boolean hasMultipleChapters() {
+                return true;
+            }
+
+            @Override
+            protected boolean isCurrentItemFavorite() {
+                return true;
+            }
+
+            @Override
+            protected boolean isVoiceBoostActive() {
+                return true;
+            }
         };
-        MediaSession.ConnectionResult result = speedCallback.onConnect(session, controllerInfo);
-        ImmutableList<CommandButton> buttons = result.mediaButtonPreferences;
-        assertEquals(CommandButton.SLOT_BACK, buttons.get(0).slots.get(0));
-        assertEquals(CommandButton.SLOT_FORWARD, buttons.get(1).slots.get(0));
-        assertTrue(buttons.get(2).displayName.toString().contains("1.5x"));
+        MediaSession.ConnectionResult autoResult = speedCallback.onConnect(session, controllerInfo);
+        ImmutableList<CommandButton> autoButtons = autoResult.mediaButtonPreferences;
+        assertEquals(CommandButton.SLOT_BACK, autoButtons.get(0).slots.get(0));
+        assertEquals(CommandButton.SLOT_FORWARD, autoButtons.get(1).slots.get(0));
+        assertEquals(8, autoButtons.size());
+        assertTrue(autoButtons.get(2).displayName.toString().contains("1.5x"));
+        assertEquals("Unfavorite", autoButtons.get(3).displayName.toString());
+        assertEquals("Previous chapter", autoButtons.get(4).displayName.toString());
+        assertEquals("Next chapter", autoButtons.get(5).displayName.toString());
+        assertEquals("Voice boost: On", autoButtons.get(6).displayName.toString());
+        assertEquals("Skip episode", autoButtons.get(7).displayName.toString());
+
+        MediaSession.ControllerInfo phoneController = mock(MediaSession.ControllerInfo.class);
+        when(phoneController.getControllerVersion()).thenReturn(1);
+        when(phoneController.getPackageName()).thenReturn(context.getPackageName());
+        MediaSession.ConnectionResult phoneResult = speedCallback.onConnect(session, phoneController);
+        assertEquals(4, phoneResult.mediaButtonPreferences.size());
+        assertEquals("Next chapter", phoneResult.mediaButtonPreferences.get(2).displayName.toString());
+        assertEquals("Skip episode", phoneResult.mediaButtonPreferences.get(3).displayName.toString());
+    }
+
+    @Test
+    public void browseAndSearchPaginateAndUseArtworkContentProvider() throws Exception {
+        Feed feedA = seedFeedWithEpisodes("Pod Alpha", "pa", 1, false);
+        feedA.setImageUrl("https://example.com/a.jpg");
+        Feed feedB = seedFeedWithEpisodes("Pod Beta", "pb", 1, false);
+        feedB.setImageUrl("https://example.com/b.jpg");
+        Feed feedC = seedFeedWithEpisodes("Pod Gamma", "pc", 1, false);
+        feedC.setImageUrl("https://example.com/c.jpg");
+
+        DBWriter.addQueueItem(context, feedA.getItems().get(0)).get(5, TimeUnit.SECONDS);
+        DBWriter.addQueueItem(context, feedB.getItems().get(0)).get(5, TimeUnit.SECONDS);
+        DBWriter.addQueueItem(context, feedC.getItems().get(0)).get(5, TimeUnit.SECONDS);
+
+        UserPreferences.setAndroidAutoSubscriptionOrderMode(UserPreferences.AA_SUB_ORDER_ALPHABETICAL);
+        ImmutableList<MediaItem> subPage0 = callback.onGetChildren(
+                librarySession, controllerInfo, MediaLibrarySessionCallback.MEDIA_ID_SUBSCRIPTIONS, 0, 2, null)
+                .get(5, TimeUnit.SECONDS).value;
+        ImmutableList<MediaItem> subPage1 = callback.onGetChildren(
+                librarySession, controllerInfo, MediaLibrarySessionCallback.MEDIA_ID_SUBSCRIPTIONS, 1, 2, null)
+                .get(5, TimeUnit.SECONDS).value;
+        assertEquals(2, subPage0.size());
+        assertEquals(1, subPage1.size());
+        assertEquals("Pod Alpha", subPage0.get(0).mediaMetadata.title.toString());
+        assertEquals("Pod Gamma", subPage1.get(0).mediaMetadata.title.toString());
+
+        ImmutableList<MediaItem> queuePage0 = callback.onGetChildren(
+                librarySession, controllerInfo, MediaLibrarySessionCallback.MEDIA_ID_QUEUE, 0, 2, null)
+                .get(5, TimeUnit.SECONDS).value;
+        ImmutableList<MediaItem> queuePage1 = callback.onGetChildren(
+                librarySession, controllerInfo, MediaLibrarySessionCallback.MEDIA_ID_QUEUE, 1, 2, null)
+                .get(5, TimeUnit.SECONDS).value;
+        assertEquals(2, queuePage0.size());
+        assertEquals(1, queuePage1.size());
+
+        ImmutableList<MediaItem> searchPage0 = callback.onGetSearchResult(
+                librarySession, controllerInfo, "Pod", 0, 2, null)
+                .get(5, TimeUnit.SECONDS).value;
+        assertEquals(2, searchPage0.size());
+
+        MediaItem feedItem = MediaItemAdapter.fromFeed(context, feedA, "1 unplayed");
+        assertNull(feedItem.mediaMetadata.artworkData);
+        assertNotNull(feedItem.mediaMetadata.artworkUri);
+        assertEquals("content", feedItem.mediaMetadata.artworkUri.getScheme());
+        assertEquals(context.getPackageName() + ".artwork", feedItem.mediaMetadata.artworkUri.getAuthority());
+        assertEquals("https://example.com/a.jpg",
+                feedItem.mediaMetadata.artworkUri.getQueryParameter(ArtworkContentProvider.PARAM_URL));
+
+        FeedMedia browseMedia = feedA.getItems().get(0).getMedia();
+        MediaItem episodeItem = MediaItemAdapter.fromPlayable(context, browseMedia, true);
+        assertNull(episodeItem.mediaMetadata.artworkData);
+        assertNotNull(episodeItem.mediaMetadata.artworkUri);
+        assertEquals("content", episodeItem.mediaMetadata.artworkUri.getScheme());
+
+        assertNull(ArtworkContentProvider.buildArtworkUri(context, null));
+        assertNull(ArtworkContentProvider.buildArtworkUri(context, "file:///tmp/cover.jpg"));
+        assertNull(ArtworkContentProvider.buildArtworkUri(context, "content://other/img"));
+        Uri validUri = ArtworkContentProvider.buildArtworkUri(context, "https://example.com/cover.png");
+        assertNotNull(validUri);
+        assertEquals("https://example.com/cover.png", validUri.getQueryParameter(ArtworkContentProvider.PARAM_URL));
+    }
+
+    @Test
+    public void buildNowPlayingSubtitleIncludesActiveChapterTitle() {
+        Feed feed = new Feed("https://example.com/ch.xml", null, "Chapter Show");
+        FeedItem item = new FeedItem(1, "Ep", "id1", "https://example.com/ep", null, FeedItem.UNPLAYED, feed);
+        FeedMedia media = new FeedMedia(item, "https://example.com/ep.mp3", 100, "audio/mpeg");
+        assertEquals("Chapter Show", MediaItemAdapter.buildNowPlayingSubtitle(media, 0));
+
+        media.setChapters(Arrays.asList(
+                new Chapter(0, "Intro", null, null),
+                new Chapter(60000, "Main Topic", null, null)));
+        assertEquals("Chapter Show • Main Topic", MediaItemAdapter.buildNowPlayingSubtitle(media, 1));
+        assertEquals("Chapter Show", MediaItemAdapter.buildNowPlayingSubtitle(media, -1));
     }
 
     private MediaItem findByTitle(List<MediaItem> items, String title) {

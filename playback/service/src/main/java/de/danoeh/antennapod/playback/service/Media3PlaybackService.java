@@ -54,6 +54,7 @@ import de.danoeh.antennapod.model.feed.FeedMedia;
 import de.danoeh.antennapod.model.feed.FeedPreferences;
 import de.danoeh.antennapod.model.feed.VolumeAdaptionSetting;
 import de.danoeh.antennapod.net.common.NetworkUtils;
+import de.danoeh.antennapod.net.download.serviceinterface.FeedUpdateManager;
 import de.danoeh.antennapod.net.sync.serviceinterface.SynchronizationQueue;
 import de.danoeh.antennapod.playback.base.MediaItemAdapter;
 import de.danoeh.antennapod.playback.base.PlayerStatus;
@@ -100,6 +101,7 @@ import java.util.concurrent.TimeUnit;
 public class Media3PlaybackService extends MediaLibraryService {
     private static final String TAG = "M3PlaybackService";
     private static final long POSITION_SAVE_INTERVAL_MS = 5000;
+    static final long AA_AUTO_REFRESH_COOLDOWN_MS = TimeUnit.MINUTES.toMillis(15);
     private static volatile Media3PlaybackService activeInstance = null;
     private ExoPlayer exoPlayer;
     private Player player;
@@ -124,11 +126,19 @@ public class Media3PlaybackService extends MediaLibraryService {
     private LoudnessEnhancer loudnessEnhancer = null;
     @Nullable
     private Equalizer voiceBoostEqualizer = null;
+    @Nullable
+    private Boolean carVoiceBoostOverride = null;
+    private boolean wasAutoConnected = false;
     private float volumeAdaptionFactor = 1.0f;
     private LiveData<Integer> carConnectionLiveData;
     private volatile int carConnectionType = CarConnection.CONNECTION_TYPE_NOT_CONNECTED;
-    private final Observer<Integer> carConnectionObserver = type ->
-            carConnectionType = type != null ? type : CarConnection.CONNECTION_TYPE_NOT_CONNECTED;
+    private final Observer<Integer> carConnectionObserver = type -> {
+        carConnectionType = type != null ? type : CarConnection.CONNECTION_TYPE_NOT_CONNECTED;
+        boolean nowConnected = isAndroidAutoConnected();
+        if (nowConnected != wasAutoConnected) {
+            handleCarConnectionStateChanged(nowConnected);
+        }
+    };
 
     @UnstableApi
     @Override
@@ -407,6 +417,31 @@ public class Media3PlaybackService extends MediaLibraryService {
         }
 
         @Override
+        protected boolean isCurrentItemFavorite() {
+            return currentPlayable != null
+                    && currentPlayable.getItem() != null
+                    && currentPlayable.getItem().isTagged(FeedItem.TAG_FAVORITE);
+        }
+
+        @Override
+        protected boolean isVoiceBoostActive() {
+            return resolveEffectiveVoiceBoost(
+                    UserPreferences.isVoiceBoostEnabled(),
+                    UserPreferences.isAndroidAutoCarVoiceBoostEnabled(),
+                    isAndroidAutoConnected(),
+                    carVoiceBoostOverride);
+        }
+
+        @Override
+        protected void onAndroidAutoControllerConnected() {
+            if (!wasAutoConnected) {
+                handleCarConnectionStateChanged(true);
+            } else {
+                refreshAudioEffectsAndButtons();
+            }
+        }
+
+        @Override
         @NonNull
         @UnstableApi
         public ListenableFuture<SessionResult> onCustomCommand(@NonNull MediaSession session,
@@ -416,8 +451,17 @@ public class Media3PlaybackService extends MediaLibraryService {
             if (customCommand.customAction.equals(SESSION_COMMAND_PLAYBACK_SPEED.customAction)) {
                 setNextPlaybackSpeed();
                 return Futures.immediateFuture(new SessionResult(SessionResult.RESULT_SUCCESS));
+            } else if (customCommand.customAction.equals(SESSION_COMMAND_PREVIOUS_CHAPTER.customAction)) {
+                seekToPreviousChapter();
+                return Futures.immediateFuture(new SessionResult(SessionResult.RESULT_SUCCESS));
             } else if (customCommand.customAction.equals(SESSION_COMMAND_NEXT_CHAPTER.customAction)) {
                 seekToNextChapter();
+                return Futures.immediateFuture(new SessionResult(SessionResult.RESULT_SUCCESS));
+            } else if (customCommand.customAction.equals(SESSION_COMMAND_TOGGLE_FAVORITE.customAction)) {
+                toggleCurrentItemFavorite();
+                return Futures.immediateFuture(new SessionResult(SessionResult.RESULT_SUCCESS));
+            } else if (customCommand.customAction.equals(SESSION_COMMAND_TOGGLE_VOICE_BOOST.customAction)) {
+                toggleVoiceBoostFromCar();
                 return Futures.immediateFuture(new SessionResult(SessionResult.RESULT_SUCCESS));
             } else if (customCommand.customAction.equals(SESSION_COMMAND_SKIP_SILENCE.customAction)) {
                 boolean enabled = MediaLibrarySessionCallback.getBoolean(args, false);
@@ -434,10 +478,7 @@ public class Media3PlaybackService extends MediaLibraryService {
                 extendSleepTimer(MediaLibrarySessionCallback.getLong(args, 0));
                 return Futures.immediateFuture(new SessionResult(SessionResult.RESULT_SUCCESS));
             } else if (customCommand.customAction.equals(SESSION_COMMAND_AUDIO_EFFECTS_CHANGED.customAction)) {
-                volumeAdaptionFactor = resolveEffectiveVolumeAdaption(
-                        currentPlayable, UserPreferences.getGlobalVolumeAdaption()).getAdaptionFactor();
-                applyVolumeAdaption(1.0f);
-                applyVoiceBoost();
+                refreshAudioEffectsAndButtons();
                 return Futures.immediateFuture(new SessionResult(SessionResult.RESULT_SUCCESS));
             }
             return super.onCustomCommand(session, controller, customCommand, args);
@@ -762,7 +803,7 @@ public class Media3PlaybackService extends MediaLibraryService {
                 || isCasting()) {
             return;
         }
-        int chapterIndex = UserPreferences.getUseEpisodeCoverSetting()
+        int chapterIndex = currentPlayable.getChapters() != null
                 ? Chapter.getAfterPosition(currentPlayable.getChapters(), (int) player.getCurrentPosition()) : -1;
         if (chapterIndex == lastChapterArtworkIndex) {
             return;
@@ -770,11 +811,13 @@ public class Media3PlaybackService extends MediaLibraryService {
         lastChapterArtworkIndex = chapterIndex;
         MediaItem currentItem = player.getCurrentMediaItem();
         FeedMedia playable = currentPlayable;
+        boolean includeChapterArtwork = UserPreferences.getUseEpisodeCoverSetting();
         if (chapterArtworkDisposable != null) {
             chapterArtworkDisposable.dispose();
         }
         chapterArtworkDisposable = Single
-                .fromCallable(() -> MediaItemAdapter.withChapterArtwork(this, currentItem, playable, chapterIndex))
+                .fromCallable(() -> MediaItemAdapter.withChapterArtwork(
+                        this, currentItem, playable, chapterIndex, includeChapterArtwork))
                 .subscribeOn(Schedulers.io())
                 .observeOn(AndroidSchedulers.mainThread())
                 .subscribe(updatedItem -> {
@@ -798,12 +841,57 @@ public class Media3PlaybackService extends MediaLibraryService {
         return false;
     }
 
-    static boolean isAndroidAutoControllerPackage(@Nullable String packageName) {
+    public static boolean isAndroidAutoControllerPackage(@Nullable String packageName) {
         return packageName != null
                 && ("com.google.android.projection.gearhead".equals(packageName)
                         || "com.google.android.googlequicksearchbox".equals(packageName)
                         || packageName.startsWith("com.google.android.apps.automotive.")
                         || packageName.startsWith("android.car."));
+    }
+
+    static boolean shouldAutoRefreshOnAutoConnect(boolean enabled, boolean autoConnected,
+                                                  long lastRefreshMs, long nowMs, long cooldownMs) {
+        return enabled && autoConnected && (lastRefreshMs <= 0L || nowMs - lastRefreshMs >= cooldownMs);
+    }
+
+    @OptIn(markerClass = UnstableApi.class)
+    private void handleCarConnectionStateChanged(boolean connected) {
+        wasAutoConnected = connected;
+        if (!connected) {
+            carVoiceBoostOverride = null;
+        }
+        refreshAudioEffectsAndButtons();
+        if (connected) {
+            maybeAutoRefreshFeedsOnCarConnect();
+        }
+    }
+
+    @OptIn(markerClass = UnstableApi.class)
+    private void refreshAudioEffectsAndButtons() {
+        volumeAdaptionFactor = resolveEffectiveVolumeAdaption(
+                currentPlayable,
+                UserPreferences.getGlobalVolumeAdaption(),
+                UserPreferences.getAndroidAutoCarVolumeAdaption(),
+                isAndroidAutoConnected()).getAdaptionFactor();
+        applyVolumeAdaption(1.0f);
+        applyVoiceBoost();
+        if (mediaSession != null) {
+            sessionCallback.refreshNotification(mediaSession);
+        }
+    }
+
+    private void maybeAutoRefreshFeedsOnCarConnect() {
+        FeedUpdateManager updateManager = FeedUpdateManager.getInstance();
+        long nowMs = System.currentTimeMillis();
+        if (updateManager != null && shouldAutoRefreshOnAutoConnect(
+                UserPreferences.isAndroidAutoAutoRefreshOnConnect(),
+                true,
+                UserPreferences.getAndroidAutoLastRefreshTime(),
+                nowMs,
+                AA_AUTO_REFRESH_COOLDOWN_MS)) {
+            UserPreferences.setAndroidAutoLastRefreshTime(nowMs);
+            updateManager.runOnce(this);
+        }
     }
 
     static boolean shouldBypassMobileStreamingConfirmation(boolean allowOnAuto, boolean autoConnected) {
@@ -838,7 +926,10 @@ public class Media3PlaybackService extends MediaLibraryService {
         PlaybackPreferences.setCurrentlyPlayingTemporarySkipSilence(enabled);
         exoPlayer.setSkipSilenceEnabled(enabled);
         volumeAdaptionFactor = resolveEffectiveVolumeAdaption(
-                currentPlayable, UserPreferences.getGlobalVolumeAdaption()).getAdaptionFactor();
+                currentPlayable,
+                UserPreferences.getGlobalVolumeAdaption(),
+                UserPreferences.getAndroidAutoCarVolumeAdaption(),
+                isAndroidAutoConnected()).getAdaptionFactor();
         applyVolumeAdaption(1.0f);
         applyVoiceBoost();
         updatePlaybackPreferences();
@@ -859,6 +950,8 @@ public class Media3PlaybackService extends MediaLibraryService {
         List<Chapter> cachedChapters = ChapterUtils.getCachedChapters(currentPlayable);
         if (cachedChapters != null) {
             currentPlayable.setChapters(cachedChapters);
+            lastChapterArtworkIndex = -1;
+            updateChapterArtwork();
             if (mediaSession != null) {
                 sessionCallback.refreshNotification(mediaSession);
             }
@@ -869,8 +962,12 @@ public class Media3PlaybackService extends MediaLibraryService {
                 .subscribeOn(Schedulers.io())
                 .observeOn(AndroidSchedulers.mainThread())
                 .subscribe(() -> {
-                    if (mediaSession != null && currentPlayable == media) {
-                        sessionCallback.refreshNotification(mediaSession);
+                    if (currentPlayable == media) {
+                        lastChapterArtworkIndex = -1;
+                        updateChapterArtwork();
+                        if (mediaSession != null) {
+                            sessionCallback.refreshNotification(mediaSession);
+                        }
                     }
                 }, error -> Log.e(TAG, "Failed to load chapters", error));
     }
@@ -979,6 +1076,63 @@ public class Media3PlaybackService extends MediaLibraryService {
         }
 
         player.setPlaybackSpeed(newSpeed);
+    }
+
+    @UnstableApi
+    private void seekToPreviousChapter() {
+        if (currentPlayable == null || player == null) {
+            return;
+        }
+        List<Chapter> chapters = currentPlayable.getChapters();
+        if (chapters == null || chapters.isEmpty()) {
+            player.seekTo(0);
+            return;
+        }
+        long currentPosition = player.getCurrentPosition();
+        int currentIdx = Chapter.getAfterPosition(chapters, (int) currentPosition);
+        if (currentIdx < 0) {
+            player.seekTo(0);
+            return;
+        }
+        long currentStart = chapters.get(currentIdx).getStart();
+        if (currentPosition - currentStart > 3000) {
+            player.seekTo(currentStart);
+        } else if (currentIdx > 0) {
+            player.seekTo(chapters.get(currentIdx - 1).getStart());
+        } else {
+            player.seekTo(0);
+        }
+    }
+
+    @UnstableApi
+    private void toggleCurrentItemFavorite() {
+        if (currentPlayable == null || currentPlayable.getItem() == null) {
+            return;
+        }
+        FeedItem item = currentPlayable.getItem();
+        DBWriter.toggleFavoriteItem(item);
+        if (mediaSession != null) {
+            sessionCallback.refreshNotification(mediaSession);
+        }
+    }
+
+    @UnstableApi
+    private void toggleVoiceBoostFromCar() {
+        boolean currentlyActive = resolveEffectiveVoiceBoost(
+                UserPreferences.isVoiceBoostEnabled(),
+                UserPreferences.isAndroidAutoCarVoiceBoostEnabled(),
+                isAndroidAutoConnected(),
+                carVoiceBoostOverride);
+        boolean nextState = !currentlyActive;
+        if (isAndroidAutoConnected()) {
+            carVoiceBoostOverride = nextState;
+        } else {
+            UserPreferences.setVoiceBoostEnabled(nextState);
+        }
+        applyVoiceBoost();
+        if (mediaSession != null) {
+            sessionCallback.refreshNotification(mediaSession);
+        }
     }
 
     @UnstableApi
@@ -1308,6 +1462,7 @@ public class Media3PlaybackService extends MediaLibraryService {
     @Subscribe(threadMode = ThreadMode.MAIN)
     @SuppressWarnings("unused")
     public void androidAutoSettingsChanged(AndroidAutoSettingsChangedEvent event) {
+        carVoiceBoostOverride = null;
         notifyBrowseTreeChanged(
                 MediaLibrarySessionCallback.MEDIA_ID_ROOT,
                 MediaLibrarySessionCallback.MEDIA_ID_SUBSCRIPTIONS,
@@ -1317,11 +1472,10 @@ public class Media3PlaybackService extends MediaLibraryService {
                 MediaLibrarySessionCallback.MEDIA_ID_INBOX,
                 MediaLibrarySessionCallback.MEDIA_ID_FAVORITES,
                 MediaLibrarySessionCallback.MEDIA_ID_CONTINUE_LISTENING);
-        if (mediaSession != null) {
-            sessionCallback.refreshNotification(mediaSession);
-        }
+        refreshAudioEffectsAndButtons();
     }
 
+    @OptIn(markerClass = UnstableApi.class)
     @Subscribe(threadMode = ThreadMode.MAIN)
     @SuppressWarnings("unused")
     public void feedItemsUpdated(FeedItemEvent event) {
@@ -1340,18 +1494,34 @@ public class Media3PlaybackService extends MediaLibraryService {
                 notifyBrowseTreeChanged(MediaItemAdapter.MEDIA_ID_FEED_PREFIX + item.getFeedId());
             }
         }
-        if (currentPlayable == null || !currentPlayable.localFileAvailable()) {
+        if (currentPlayable == null) {
             return;
         }
         int index = FeedItemEvent.indexOfItemWithId(event.items, currentPlayable.getItemId());
-        if (index >= 0 && event.items.get(index).getMedia() != null
-                && !event.items.get(index).getMedia().localFileAvailable()) {
-            player.stop();
-            player.clearMediaItems();
-            currentPlayable = null;
-            PlaybackPreferences.writeNoMediaPlaying();
-            updateWidget();
-            EventBus.getDefault().post(new PlayerStatusEvent());
+        if (index >= 0) {
+            FeedItem updatedItem = event.items.get(index);
+            if (currentPlayable.getItem() != null) {
+                boolean updatedFav = updatedItem.isTagged(FeedItem.TAG_FAVORITE);
+                if (updatedFav != currentPlayable.getItem().isTagged(FeedItem.TAG_FAVORITE)) {
+                    if (updatedFav) {
+                        currentPlayable.getItem().addTag(FeedItem.TAG_FAVORITE);
+                    } else {
+                        currentPlayable.getItem().removeTag(FeedItem.TAG_FAVORITE);
+                    }
+                    if (mediaSession != null) {
+                        sessionCallback.refreshNotification(mediaSession);
+                    }
+                }
+            }
+            if (currentPlayable.localFileAvailable() && updatedItem.getMedia() != null
+                    && !updatedItem.getMedia().localFileAvailable()) {
+                player.stop();
+                player.clearMediaItems();
+                currentPlayable = null;
+                PlaybackPreferences.writeNoMediaPlaying();
+                updateWidget();
+                EventBus.getDefault().post(new PlayerStatusEvent());
+            }
         }
     }
 
@@ -1376,8 +1546,27 @@ public class Media3PlaybackService extends MediaLibraryService {
         }
     }
 
+    static boolean resolveEffectiveVoiceBoost(boolean appVoiceBoost, boolean carAutoVoiceBoost,
+                                                boolean carConnected, @Nullable Boolean carOverride) {
+        if (carConnected) {
+            if (carOverride != null) {
+                return carOverride;
+            }
+            return carAutoVoiceBoost || appVoiceBoost;
+        }
+        return appVoiceBoost;
+    }
+
     static VolumeAdaptionSetting resolveEffectiveVolumeAdaption(
             @Nullable FeedMedia playable, VolumeAdaptionSetting globalSetting) {
+        return resolveEffectiveVolumeAdaption(playable, globalSetting, null, false);
+    }
+
+    static VolumeAdaptionSetting resolveEffectiveVolumeAdaption(
+            @Nullable FeedMedia playable,
+            VolumeAdaptionSetting globalSetting,
+            @Nullable VolumeAdaptionSetting carVolumeAdaption,
+            boolean carConnected) {
         if (playable != null && playable.getItem() != null
                 && playable.getItem().getFeed() != null
                 && playable.getItem().getFeed().getPreferences() != null) {
@@ -1386,6 +1575,9 @@ public class Media3PlaybackService extends MediaLibraryService {
             if (feedSetting != null && feedSetting != VolumeAdaptionSetting.OFF) {
                 return feedSetting;
             }
+        }
+        if (carConnected && carVolumeAdaption != null) {
+            return carVolumeAdaption;
         }
         return globalSetting != null ? globalSetting : VolumeAdaptionSetting.OFF;
     }
@@ -1430,7 +1622,11 @@ public class Media3PlaybackService extends MediaLibraryService {
             return;
         }
         try {
-            boolean enabled = UserPreferences.isVoiceBoostEnabled();
+            boolean enabled = resolveEffectiveVoiceBoost(
+                    UserPreferences.isVoiceBoostEnabled(),
+                    UserPreferences.isAndroidAutoCarVoiceBoostEnabled(),
+                    isAndroidAutoConnected(),
+                    carVoiceBoostOverride);
             if (enabled) {
                 short[] range = eq.getBandLevelRange();
                 short minLevel = range[0];

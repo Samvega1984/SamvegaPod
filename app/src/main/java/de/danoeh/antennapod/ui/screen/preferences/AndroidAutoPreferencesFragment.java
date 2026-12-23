@@ -51,6 +51,12 @@ public class AndroidAutoPreferencesFragment extends AnimatedPreferenceFragment {
             return true;
         });
 
+        Preference buttonsPref = findPreference(UserPreferences.PREF_AA_NOW_PLAYING_BUTTONS);
+        buttonsPref.setOnPreferenceClickListener(preference -> {
+            new AndroidAutoButtonsDialog(requireContext(), this::notifyChanged).show();
+            return true;
+        });
+
         Preference customOrderPref = findPreference(UserPreferences.PREF_AA_CUSTOM_SUBSCRIPTION_ORDER);
         customOrderPref.setOnPreferenceClickListener(preference -> {
             if (feedsDisposable != null) {
@@ -84,6 +90,9 @@ public class AndroidAutoPreferencesFragment extends AnimatedPreferenceFragment {
         findPreference(UserPreferences.PREF_AA_SUBSCRIPTIONS_GRID).setOnPreferenceChangeListener(notifyListener);
         findPreference(UserPreferences.PREF_AA_HIDE_PLAYED_EPISODES).setOnPreferenceChangeListener(notifyListener);
         findPreference(UserPreferences.PREF_AA_ALLOW_MOBILE_STREAMING).setOnPreferenceChangeListener(notifyListener);
+        findPreference(UserPreferences.PREF_AA_CAR_VOICE_BOOST).setOnPreferenceChangeListener(notifyListener);
+        findPreference(UserPreferences.PREF_AA_CAR_VOLUME_ADAPTION).setOnPreferenceChangeListener(notifyListener);
+        findPreference(UserPreferences.PREF_AA_AUTO_REFRESH_ON_CONNECT).setOnPreferenceChangeListener(notifyListener);
     }
 
     private void notifyChanged() {
@@ -94,6 +103,9 @@ public class AndroidAutoPreferencesFragment extends AnimatedPreferenceFragment {
     private void updateSummaries() {
         Preference tabsPref = findPreference(PREF_AA_TABS);
         tabsPref.setSummary(AndroidAutoTabsDialog.getTabsSummary(requireContext()));
+
+        Preference buttonsPref = findPreference(UserPreferences.PREF_AA_NOW_PLAYING_BUTTONS);
+        buttonsPref.setSummary(AndroidAutoButtonsDialog.getButtonsSummary(requireContext()));
 
         ListPreference orderModePref = findPreference(UserPreferences.PREF_AA_SUBSCRIPTION_ORDER_MODE);
         orderModePref.setValue(UserPreferences.getAndroidAutoSubscriptionOrderMode());

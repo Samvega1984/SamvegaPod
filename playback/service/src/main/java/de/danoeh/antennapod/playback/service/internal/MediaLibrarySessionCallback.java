@@ -36,6 +36,7 @@ import de.danoeh.antennapod.model.feed.SortOrder;
 import de.danoeh.antennapod.playback.base.MediaItemAdapter;
 import de.danoeh.antennapod.playback.base.RewindAfterPauseUtils;
 import de.danoeh.antennapod.ui.appstartintent.MediaButtonStarter;
+import de.danoeh.antennapod.playback.service.Media3PlaybackService;
 import de.danoeh.antennapod.playback.service.R;
 import de.danoeh.antennapod.storage.database.DBReader;
 import de.danoeh.antennapod.storage.database.NavDrawerData;
@@ -77,6 +78,12 @@ public class MediaLibrarySessionCallback implements MediaLibraryService.MediaLib
             = new SessionCommand("playback_speed", Bundle.EMPTY);
     protected static final SessionCommand SESSION_COMMAND_NEXT_CHAPTER
             = new SessionCommand("next_chapter", Bundle.EMPTY);
+    protected static final SessionCommand SESSION_COMMAND_PREVIOUS_CHAPTER
+            = new SessionCommand("previous_chapter", Bundle.EMPTY);
+    protected static final SessionCommand SESSION_COMMAND_TOGGLE_FAVORITE
+            = new SessionCommand("toggle_favorite", Bundle.EMPTY);
+    protected static final SessionCommand SESSION_COMMAND_TOGGLE_VOICE_BOOST
+            = new SessionCommand("toggle_voice_boost", Bundle.EMPTY);
     protected static final SessionCommand SESSION_COMMAND_SKIP_EPISODE
             = new SessionCommand("skip_episode", Bundle.EMPTY);
     public static final SessionCommand SESSION_COMMAND_SKIP_SILENCE
@@ -128,7 +135,10 @@ public class MediaLibrarySessionCallback implements MediaLibraryService.MediaLib
                 .add(SESSION_COMMAND_REWIND)
                 .add(SESSION_COMMAND_FAST_FORWARD)
                 .add(SESSION_COMMAND_PLAYBACK_SPEED)
+                .add(SESSION_COMMAND_PREVIOUS_CHAPTER)
                 .add(SESSION_COMMAND_NEXT_CHAPTER)
+                .add(SESSION_COMMAND_TOGGLE_FAVORITE)
+                .add(SESSION_COMMAND_TOGGLE_VOICE_BOOST)
                 .add(SESSION_COMMAND_SKIP_EPISODE)
                 .add(SESSION_COMMAND_SKIP_SILENCE)
                 .add(SESSION_COMMAND_SET_SLEEP_TIMER)
@@ -144,7 +154,7 @@ public class MediaLibrarySessionCallback implements MediaLibraryService.MediaLib
         }
         return new MediaSession.ConnectionResult.AcceptedResultBuilder(session)
                 .setAvailableSessionCommands(sessionCommands)
-                .setMediaButtonPreferences(buildCustomLayout())
+                .setMediaButtonPreferences(buildCustomLayout(isAndroidAutoController(controller)))
                 .setAvailablePlayerCommands(playerCommands.build())
                 .build();
     }
@@ -152,12 +162,27 @@ public class MediaLibrarySessionCallback implements MediaLibraryService.MediaLib
     @Override
     @UnstableApi
     public void onPostConnect(@NonNull MediaSession session, @NonNull MediaSession.ControllerInfo controller) {
-        session.setMediaButtonPreferences(buildCustomLayout());
+        boolean isAuto = isAndroidAutoController(controller);
+        session.setMediaButtonPreferences(controller, buildCustomLayout(isAuto));
+        if (isAuto) {
+            onAndroidAutoControllerConnected();
+        }
     }
 
     @UnstableApi
     public void refreshNotification(MediaLibraryService.MediaLibrarySession session) {
-        session.setMediaButtonPreferences(buildCustomLayout());
+        session.setMediaButtonPreferences(buildCustomLayout(false));
+        for (MediaSession.ControllerInfo controller : session.getConnectedControllers()) {
+            session.setMediaButtonPreferences(controller, buildCustomLayout(isAndroidAutoController(controller)));
+        }
+    }
+
+    public static boolean isAndroidAutoControllerPackage(@Nullable String packageName) {
+        return Media3PlaybackService.isAndroidAutoControllerPackage(packageName);
+    }
+
+    public static boolean isAndroidAutoController(@Nullable MediaSession.ControllerInfo controller) {
+        return controller != null && isAndroidAutoControllerPackage(controller.getPackageName());
     }
 
     protected float getCurrentPlaybackSpeed() {
@@ -168,8 +193,19 @@ public class MediaLibrarySessionCallback implements MediaLibraryService.MediaLib
         return false;
     }
 
+    protected boolean isCurrentItemFavorite() {
+        return false;
+    }
+
+    protected boolean isVoiceBoostActive() {
+        return UserPreferences.isVoiceBoostEnabled();
+    }
+
+    protected void onAndroidAutoControllerConnected() {
+    }
+
     @UnstableApi
-    private ImmutableList<CommandButton> buildCustomLayout() {
+    private ImmutableList<CommandButton> buildCustomLayout(boolean forAndroidAuto) {
         ImmutableList.Builder<CommandButton> buttons = ImmutableList.builder();
 
         buttons.add(new CommandButton.Builder(CommandButton.ICON_REWIND)
@@ -184,48 +220,132 @@ public class MediaLibrarySessionCallback implements MediaLibraryService.MediaLib
                 .setDisplayName(context.getString(R.string.fast_forward_label))
                 .build());
 
+        if (forAndroidAuto) {
+            for (String buttonKey : UserPreferences.getAndroidAutoNowPlayingButtons()) {
+                CommandButton button = buildAndroidAutoOverflowButton(buttonKey);
+                if (button != null) {
+                    buttons.add(button);
+                }
+            }
+            return buttons.build();
+        }
+
         if (UserPreferences.showPlaybackSpeedOnFullNotification()) {
-            String speedText = new DecimalFormat("0.##").format(getCurrentPlaybackSpeed()) + "x";
-            buttons.add(new CommandButton.Builder(CommandButton.ICON_UNDEFINED)
-                    .setSlots(CommandButton.SLOT_OVERFLOW)
-                    .setSessionCommand(SESSION_COMMAND_PLAYBACK_SPEED)
-                    .setCustomIconResId(R.drawable.ic_notification_playback_speed)
-                    .setDisplayName(context.getString(R.string.aa_speed_label, speedText))
-                    .build());
+            buttons.add(buildPlaybackSpeedButton());
         }
 
         if (hasMultipleChapters() || UserPreferences.showNextChapterOnFullNotification()) {
-            buttons.add(new CommandButton.Builder(CommandButton.ICON_UNDEFINED)
-                    .setSlots(CommandButton.SLOT_OVERFLOW)
-                    .setSessionCommand(SESSION_COMMAND_NEXT_CHAPTER)
-                    .setCustomIconResId(R.drawable.ic_notification_next_chapter)
-                    .setDisplayName(context.getString(R.string.next_chapter))
-                    .build());
+            buttons.add(buildNextChapterButton());
         }
 
         if (UserPreferences.showSkipOnFullNotification()) {
-            buttons.add(new CommandButton.Builder(CommandButton.ICON_NEXT)
-                    .setSlots(CommandButton.SLOT_OVERFLOW)
-                    .setSessionCommand(SESSION_COMMAND_SKIP_EPISODE)
-                    .setDisplayName(context.getString(R.string.skip_episode_label))
-                    .build());
+            buttons.add(buildSkipEpisodeButton());
         }
 
         if (UserPreferences.showSleepTimerOnFullNotification()) {
-            SleepTimerUpdatedEvent sleepEvent = EventBus.getDefault().getStickyEvent(SleepTimerUpdatedEvent.class);
-            boolean sleepTimerActive = sleepEvent != null && !sleepEvent.isCancelled() && !sleepEvent.isOver();
-            int sleepIcon = sleepTimerActive ? R.drawable.ic_notification_sleep_off : R.drawable.ic_notification_sleep;
-            SessionCommand sleepCommand = sleepTimerActive
-                    ? SESSION_COMMAND_DISABLE_SLEEP_TIMER : SESSION_COMMAND_SET_SLEEP_TIMER;
-            buttons.add(new CommandButton.Builder(CommandButton.ICON_UNDEFINED)
-                    .setSlots(CommandButton.SLOT_OVERFLOW)
-                    .setSessionCommand(sleepCommand)
-                    .setCustomIconResId(sleepIcon)
-                    .setDisplayName(context.getString(R.string.sleep_timer_label))
-                    .build());
+            buttons.add(buildSleepTimerButton());
         }
 
         return buttons.build();
+    }
+
+    @Nullable
+    @UnstableApi
+    private CommandButton buildAndroidAutoOverflowButton(String buttonKey) {
+        switch (buttonKey) {
+            case UserPreferences.AA_BUTTON_PLAYBACK_SPEED:
+                return buildPlaybackSpeedButton();
+            case UserPreferences.AA_BUTTON_FAVORITE: {
+                boolean isFavorite = isCurrentItemFavorite();
+                return new CommandButton.Builder(CommandButton.ICON_UNDEFINED)
+                        .setSlots(CommandButton.SLOT_OVERFLOW)
+                        .setSessionCommand(SESSION_COMMAND_TOGGLE_FAVORITE)
+                        .setCustomIconResId(isFavorite
+                                ? R.drawable.ic_notification_star
+                                : R.drawable.ic_notification_star_border)
+                        .setDisplayName(context.getString(isFavorite
+                                ? R.string.aa_favorite_remove
+                                : R.string.aa_favorite_add))
+                        .build();
+            }
+            case UserPreferences.AA_BUTTON_PREVIOUS_CHAPTER:
+                if (!hasMultipleChapters()) {
+                    return null;
+                }
+                return new CommandButton.Builder(CommandButton.ICON_UNDEFINED)
+                        .setSlots(CommandButton.SLOT_OVERFLOW)
+                        .setSessionCommand(SESSION_COMMAND_PREVIOUS_CHAPTER)
+                        .setCustomIconResId(R.drawable.ic_notification_previous_chapter)
+                        .setDisplayName(context.getString(R.string.aa_previous_chapter))
+                        .build();
+            case UserPreferences.AA_BUTTON_NEXT_CHAPTER:
+                if (!hasMultipleChapters()) {
+                    return null;
+                }
+                return buildNextChapterButton();
+            case UserPreferences.AA_BUTTON_VOICE_BOOST: {
+                boolean active = isVoiceBoostActive();
+                return new CommandButton.Builder(CommandButton.ICON_UNDEFINED)
+                        .setSlots(CommandButton.SLOT_OVERFLOW)
+                        .setSessionCommand(SESSION_COMMAND_TOGGLE_VOICE_BOOST)
+                        .setCustomIconResId(R.drawable.ic_notification_voice_boost)
+                        .setDisplayName(context.getString(active
+                                ? R.string.aa_voice_boost_on
+                                : R.string.aa_voice_boost_off))
+                        .build();
+            }
+            case UserPreferences.AA_BUTTON_SKIP_EPISODE:
+                return buildSkipEpisodeButton();
+            case UserPreferences.AA_BUTTON_SLEEP_TIMER:
+                return buildSleepTimerButton();
+            default:
+                return null;
+        }
+    }
+
+    @UnstableApi
+    private CommandButton buildPlaybackSpeedButton() {
+        String speedText = new DecimalFormat("0.##").format(getCurrentPlaybackSpeed()) + "x";
+        return new CommandButton.Builder(CommandButton.ICON_UNDEFINED)
+                .setSlots(CommandButton.SLOT_OVERFLOW)
+                .setSessionCommand(SESSION_COMMAND_PLAYBACK_SPEED)
+                .setCustomIconResId(R.drawable.ic_notification_playback_speed)
+                .setDisplayName(context.getString(R.string.aa_speed_label, speedText))
+                .build();
+    }
+
+    @UnstableApi
+    private CommandButton buildNextChapterButton() {
+        return new CommandButton.Builder(CommandButton.ICON_UNDEFINED)
+                .setSlots(CommandButton.SLOT_OVERFLOW)
+                .setSessionCommand(SESSION_COMMAND_NEXT_CHAPTER)
+                .setCustomIconResId(R.drawable.ic_notification_next_chapter)
+                .setDisplayName(context.getString(R.string.next_chapter))
+                .build();
+    }
+
+    @UnstableApi
+    private CommandButton buildSkipEpisodeButton() {
+        return new CommandButton.Builder(CommandButton.ICON_NEXT)
+                .setSlots(CommandButton.SLOT_OVERFLOW)
+                .setSessionCommand(SESSION_COMMAND_SKIP_EPISODE)
+                .setDisplayName(context.getString(R.string.skip_episode_label))
+                .build();
+    }
+
+    @UnstableApi
+    private CommandButton buildSleepTimerButton() {
+        SleepTimerUpdatedEvent sleepEvent = EventBus.getDefault().getStickyEvent(SleepTimerUpdatedEvent.class);
+        boolean sleepTimerActive = sleepEvent != null && !sleepEvent.isCancelled() && !sleepEvent.isOver();
+        int sleepIcon = sleepTimerActive ? R.drawable.ic_notification_sleep_off : R.drawable.ic_notification_sleep;
+        SessionCommand sleepCommand = sleepTimerActive
+                ? SESSION_COMMAND_DISABLE_SLEEP_TIMER : SESSION_COMMAND_SET_SLEEP_TIMER;
+        return new CommandButton.Builder(CommandButton.ICON_UNDEFINED)
+                .setSlots(CommandButton.SLOT_OVERFLOW)
+                .setSessionCommand(sleepCommand)
+                .setCustomIconResId(sleepIcon)
+                .setDisplayName(context.getString(R.string.sleep_timer_label))
+                .build();
     }
 
     @Override
@@ -472,7 +592,7 @@ public class MediaLibrarySessionCallback implements MediaLibraryService.MediaLib
                                 future::setException);
                 return future;
             case MEDIA_ID_SUBSCRIPTIONS:
-                Single.fromCallable(this::loadSubscriptionItems)
+                Single.fromCallable(() -> paginate(loadSubscriptionItems(), page, pageSize))
                         .subscribeOn(Schedulers.io())
                         .subscribe(
                                 items -> future.set(LibraryResult.ofItemList(items, params)),
@@ -507,7 +627,7 @@ public class MediaLibrarySessionCallback implements MediaLibraryService.MediaLib
                         return MediaItemAdapter.fromItemList(context, feedItems, true);
                     }
                     List<FeedItem> episodes = switch (parentId) {
-                        case MEDIA_ID_QUEUE -> DBReader.getQueue();
+                        case MEDIA_ID_QUEUE -> paginate(DBReader.getQueue(), page, pageSize);
                         case MEDIA_ID_DOWNLOADS -> {
                             FeedItemFilter filter = new FeedItemFilter(FeedItemFilter.DOWNLOADED);
                             yield DBReader.getEpisodes(page * pageSize, pageSize,
@@ -548,12 +668,25 @@ public class MediaLibrarySessionCallback implements MediaLibraryService.MediaLib
     public ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> onGetSearchResult(
             @NonNull MediaLibraryService.MediaLibrarySession session, @NonNull MediaSession.ControllerInfo browser,
             @NonNull String query, int page, int pageSize, @Nullable MediaLibraryService.LibraryParams params) {
+        final int boundedPageSize = Math.min(100, pageSize);
         SettableFuture<LibraryResult<ImmutableList<MediaItem>>> future = SettableFuture.create();
-        Single.fromCallable(() -> searchBrowseItems(query))
+        Single.fromCallable(() -> paginate(searchBrowseItems(query), page, boundedPageSize))
                 .subscribeOn(Schedulers.io())
                 .subscribe(items -> future.set(LibraryResult.ofItemList(items, params)),
                         future::setException);
         return future;
+    }
+
+    static <T> ImmutableList<T> paginate(List<T> items, int page, int pageSize) {
+        if (page < 0 || pageSize <= 0) {
+            return ImmutableList.of();
+        }
+        int fromIndex = page * pageSize;
+        if (fromIndex >= items.size()) {
+            return ImmutableList.of();
+        }
+        int toIndex = Math.min(items.size(), fromIndex + pageSize);
+        return ImmutableList.copyOf(items.subList(fromIndex, toIndex));
     }
 
     @Override

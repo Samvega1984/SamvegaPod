@@ -131,6 +131,27 @@ public abstract class UserPreferences {
     public static final String PREF_AA_SUBSCRIPTIONS_GRID = "prefAndroidAutoSubscriptionsGrid";
     public static final String PREF_AA_ALLOW_MOBILE_STREAMING = "prefAndroidAutoAllowMobileStreaming";
     public static final String PREF_AA_HIDE_PLAYED_EPISODES = "prefAndroidAutoHidePlayedEpisodes";
+    public static final String PREF_AA_NOW_PLAYING_BUTTONS = "prefAndroidAutoNowPlayingButtons";
+    public static final String PREF_AA_CAR_VOICE_BOOST = "prefAndroidAutoCarVoiceBoost";
+    public static final String PREF_AA_CAR_VOLUME_ADAPTION = "prefAndroidAutoCarVolumeAdaption";
+    public static final String PREF_AA_AUTO_REFRESH_ON_CONNECT = "prefAndroidAutoAutoRefreshOnConnect";
+    public static final String PREF_AA_LAST_AUTO_REFRESH_TIME = "prefAndroidAutoLastAutoRefreshTime";
+
+    public static final String AA_BUTTON_PLAYBACK_SPEED = "playback_speed";
+    public static final String AA_BUTTON_FAVORITE = "favorite";
+    public static final String AA_BUTTON_PREVIOUS_CHAPTER = "previous_chapter";
+    public static final String AA_BUTTON_NEXT_CHAPTER = "next_chapter";
+    public static final String AA_BUTTON_VOICE_BOOST = "voice_boost";
+    public static final String AA_BUTTON_SKIP_EPISODE = "skip_episode";
+    public static final String AA_BUTTON_SLEEP_TIMER = "sleep_timer";
+
+    private static final List<String> AA_ALL_NOW_PLAYING_BUTTONS = Arrays.asList(
+            AA_BUTTON_PLAYBACK_SPEED, AA_BUTTON_FAVORITE, AA_BUTTON_PREVIOUS_CHAPTER,
+            AA_BUTTON_NEXT_CHAPTER, AA_BUTTON_VOICE_BOOST, AA_BUTTON_SKIP_EPISODE,
+            AA_BUTTON_SLEEP_TIMER);
+    private static final String AA_DEFAULT_NOW_PLAYING_BUTTONS = TextUtils.join(",", Arrays.asList(
+            AA_BUTTON_PLAYBACK_SPEED, AA_BUTTON_FAVORITE, AA_BUTTON_PREVIOUS_CHAPTER,
+            AA_BUTTON_NEXT_CHAPTER, AA_BUTTON_VOICE_BOOST, AA_BUTTON_SKIP_EPISODE));
 
     public static final String AA_TAB_SUBSCRIPTIONS = "subscriptions";
     public static final String AA_TAB_QUEUE = "queue";
@@ -1061,6 +1082,84 @@ public abstract class UserPreferences {
 
     public static void setAndroidAutoHidePlayedEpisodes(boolean hide) {
         prefs.edit().putBoolean(PREF_AA_HIDE_PLAYED_EPISODES, hide).apply();
+    }
+
+    public static List<String> getAndroidAutoNowPlayingButtons() {
+        String raw = prefs.getString(PREF_AA_NOW_PLAYING_BUTTONS, AA_DEFAULT_NOW_PLAYING_BUTTONS);
+        List<String> result = new ArrayList<>();
+        for (String key : TextUtils.split(raw, ",")) {
+            if (AA_ALL_NOW_PLAYING_BUTTONS.contains(key) && !result.contains(key)) {
+                result.add(key);
+            }
+        }
+        return result;
+    }
+
+    public static List<String> getAndroidAutoHiddenNowPlayingButtons() {
+        List<String> visible = getAndroidAutoNowPlayingButtons();
+        List<String> hidden = new ArrayList<>();
+        for (String key : AA_ALL_NOW_PLAYING_BUTTONS) {
+            if (!visible.contains(key)) {
+                hidden.add(key);
+            }
+        }
+        return hidden;
+    }
+
+    public static void setAndroidAutoNowPlayingButtons(List<String> visibleButtons) {
+        List<String> safeVisible = new ArrayList<>();
+        for (String key : visibleButtons) {
+            if (AA_ALL_NOW_PLAYING_BUTTONS.contains(key) && !safeVisible.contains(key)) {
+                safeVisible.add(key);
+            }
+        }
+        prefs.edit().putString(PREF_AA_NOW_PLAYING_BUTTONS, TextUtils.join(",", safeVisible)).apply();
+    }
+
+    public static void resetAndroidAutoNowPlayingButtons() {
+        prefs.edit().remove(PREF_AA_NOW_PLAYING_BUTTONS).apply();
+    }
+
+    public static boolean isAndroidAutoCarVoiceBoostEnabled() {
+        return prefs.getBoolean(PREF_AA_CAR_VOICE_BOOST, false);
+    }
+
+    public static void setAndroidAutoCarVoiceBoostEnabled(boolean enabled) {
+        prefs.edit().putBoolean(PREF_AA_CAR_VOICE_BOOST, enabled).apply();
+    }
+
+    @Nullable
+    public static VolumeAdaptionSetting getAndroidAutoCarVolumeAdaption() {
+        String raw = prefs.getString(PREF_AA_CAR_VOLUME_ADAPTION, "-1");
+        if (TextUtils.isEmpty(raw) || "-1".equals(raw)) {
+            return null;
+        }
+        try {
+            return VolumeAdaptionSetting.fromInteger(Integer.parseInt(raw));
+        } catch (IllegalArgumentException e) {
+            return null;
+        }
+    }
+
+    public static void setAndroidAutoCarVolumeAdaption(@Nullable VolumeAdaptionSetting setting) {
+        String value = setting == null ? "-1" : String.valueOf(setting.toInteger());
+        prefs.edit().putString(PREF_AA_CAR_VOLUME_ADAPTION, value).apply();
+    }
+
+    public static boolean isAndroidAutoAutoRefreshOnConnect() {
+        return prefs.getBoolean(PREF_AA_AUTO_REFRESH_ON_CONNECT, true);
+    }
+
+    public static void setAndroidAutoAutoRefreshOnConnect(boolean enabled) {
+        prefs.edit().putBoolean(PREF_AA_AUTO_REFRESH_ON_CONNECT, enabled).apply();
+    }
+
+    public static long getAndroidAutoLastRefreshTime() {
+        return prefs.getLong(PREF_AA_LAST_AUTO_REFRESH_TIME, 0L);
+    }
+
+    public static void setAndroidAutoLastRefreshTime(long timestampMs) {
+        prefs.edit().putLong(PREF_AA_LAST_AUTO_REFRESH_TIME, timestampMs).apply();
     }
 
     public static VolumeAdaptionSetting getGlobalVolumeAdaption() {

@@ -30,10 +30,33 @@
     </PreferenceCategory>
 
     <PreferenceCategory android:title="@string/android_auto_playback_category">
+        <Preference
+                android:key="prefAndroidAutoNowPlayingButtons"
+                android:title="@string/pref_aa_buttons_title"
+                android:summary="@string/pref_aa_buttons_sum" />
         <SwitchPreferenceCompat
                 android:key="prefAndroidAutoAllowMobileStreaming"
                 android:title="@string/pref_aa_allow_mobile_streaming_title"
                 android:summary="@string/pref_aa_allow_mobile_streaming_sum"
+                android:defaultValue="true" />
+    </PreferenceCategory>
+
+    <PreferenceCategory android:title="@string/pref_aa_audio_category">
+        <SwitchPreferenceCompat
+                android:key="prefAndroidAutoCarVoiceBoost"
+                android:title="@string/pref_aa_car_voice_boost_title"
+                android:summary="@string/pref_aa_car_voice_boost_sum"
+                android:defaultValue="false" />
+        <de.danoeh.antennapod.ui.preferences.preference.MaterialListPreference
+                android:key="prefAndroidAutoCarVolumeAdaption"
+                android:title="@string/pref_aa_car_volume_adaption_title"
+                android:entries="@array/aa_car_volume_adaption_titles"
+                android:entryValues="@array/aa_car_volume_adaption_values"
+                android:defaultValue="-1" />
+        <SwitchPreferenceCompat
+                android:key="prefAndroidAutoAutoRefreshOnConnect"
+                android:title="@string/pref_aa_auto_refresh_title"
+                android:summary="@string/pref_aa_auto_refresh_sum"
                 android:defaultValue="true" />
     </PreferenceCategory>
 </PreferenceScreen>

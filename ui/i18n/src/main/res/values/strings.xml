@@ -1131,4 +1131,18 @@
     <string name="subscriptions_view_grid">Grid</string>
     <string name="subscriptions_view_list">List</string>
     <string name="subscriptions_counter_chip">Badges</string>
+    <string name="aa_previous_chapter">Previous chapter</string>
+    <string name="aa_favorite_add">Favorite</string>
+    <string name="aa_favorite_remove">Unfavorite</string>
+    <string name="aa_voice_boost_on">Voice boost: On</string>
+    <string name="aa_voice_boost_off">Voice boost: Off</string>
+    <string name="pref_aa_buttons_title">Now Playing buttons</string>
+    <string name="pref_aa_buttons_sum">Choose and order controls shown in Android Auto</string>
+    <string name="pref_aa_audio_category">Car Audio &amp; Sync</string>
+    <string name="pref_aa_car_voice_boost_title">Auto-enable voice boost in car</string>
+    <string name="pref_aa_car_voice_boost_sum">Automatically enhance dialogue clarity while connected to Android Auto</string>
+    <string name="pref_aa_car_volume_adaption_title">Car volume boost</string>
+    <string name="pref_aa_car_volume_follow_app">Use app setting</string>
+    <string name="pref_aa_auto_refresh_title">Refresh feeds on connect</string>
+    <string name="pref_aa_auto_refresh_sum">Check for new episodes when Android Auto connects (max once every 15 minutes)</string>
 </resources>

@@ -302,4 +302,20 @@
         <item>alphabetical</item>
         <item>most_played</item>
     </string-array>
+
+    <string-array name="aa_car_volume_adaption_titles">
+        <item>@string/pref_aa_car_volume_follow_app</item>
+        <item>@string/volume_boost_off</item>
+        <item>@string/volume_boost_light</item>
+        <item>@string/volume_boost_medium</item>
+        <item>@string/volume_boost_heavy</item>
+    </string-array>
+
+    <string-array name="aa_car_volume_adaption_values">
+        <item>-1</item>
+        <item>0</item>
+        <item>3</item>
+        <item>4</item>
+        <item>5</item>
+    </string-array>
 </resources>
