@@ -30,9 +30,10 @@ SamvegaPod is an independent, customized fork of [AntennaPod](https://github.com
 - **Home Favorites section:** Quick access to favorited episodes directly from the Home screen.
 
 ### Upgraded Android Auto Experience
-- Configurable start screen/tab order, custom podcast ordering, and a grid/list layout toggle.
-- Live browse refreshes and native progress/download badges.
-- Podcast-aware voice search and seamless mobile streaming while connected to Android Auto.
+- **Customizable navigation & browsing:** Configurable start screen/tab order (with a 4-tab limit hint), optional grouped **Home** tab (**Continue listening**, **Up next**, **Latest unplayed**), browsable **Current episode chapters**, optional **Group subscriptions by tag**, custom podcast ordering with one-tap **Copy phone custom order**, grid/list layout toggle, live browse refreshes, and native progress/download badges.
+- **Dedicated Now Playing controls & Up Next queue:** Independently configurable Android Auto Now Playing buttons (Speed, Favorite/Unfavorite, Previous/Next Chapter, Voice Boost toggle, Skip Episode, Sleep Timer), live active chapter title in Now Playing metadata, and a native **Up Next** queue timeline for Android Auto's Now Playing queue drawer.
+- **Car Audio Profile & connectivity:** Auto-enable Voice Boost EQ and optional car-specific Volume Boost when connected to Android Auto (restored automatically on disconnect), automatic feed refresh on connect (15-minute cooldown), offline-safe Glide-cached `ArtworkContentProvider` with browse/search pagination, seamless mobile streaming bypass, configurable unqueued episode tap behavior (`Play now & add to top of queue`), and automatic transient stream retry on network dropouts.
+- **Voice & steering-wheel controls:** Smart Voice Assistant intent routing (`"Play my queue"`, `"play favorites"`, `"downloaded podcasts"`, `"play latest episodes"`, `"continue listening"`, plus structured media extras) and **Next/Previous chapter** remapping options for hardware/steering-wheel buttons.
 
 ### Stability & Upstream Bug Fixes
 - Focused fixes across chapter image caching and stream cleanup, HTTP proxy and Range request consistency, transcript viewer loading/scrolling, sleep timer edge cases, search debouncing/clearing, and queue handling.
