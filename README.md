@@ -1,7 +1,7 @@
 # SamvegaPod
 
-[![GitHub check runs](https://img.shields.io/github/actions/workflow/status/Samvega1984/SamvegaPod/checks.yml?branch=samvegapod)](https://github.com/Samvega1984/SamvegaPod/actions/workflows/checks.yml)
-[![License: GPL v3](https://img.shields.io/github/license/Samvega1984/SamvegaPod)](https://www.gnu.org/licenses/gpl-3.0)
+[![Checks](https://github.com/Samvega1984/SamvegaPod/actions/workflows/checks.yml/badge.svg?branch=samvegapod)](https://github.com/Samvega1984/SamvegaPod/actions/workflows/checks.yml?query=branch%3Asamvegapod)
+[![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE)
 
 <p align="center">
   <img src="ui/common/src/main/res/drawable-nodpi/teaser.png" alt="SamvegaPod banner" width="600">

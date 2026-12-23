@@ -4,7 +4,7 @@ on:
   pull_request:
     types: [ opened, synchronize, reopened ]
   push:
-    branches: [ master, develop ]
+    branches: [ master, develop, samvegapod ]
 
 jobs:
   wrapper-validation:
@@ -106,7 +106,7 @@ jobs:
     strategy:
       matrix:
         version:
-          - api-level: 23
+          - api-level: 24
             target: default
             build-type: debug
           - api-level: 30
@@ -115,7 +115,7 @@ jobs:
           - api-level: 36
             target: aosp_atd
             build-type: debug
-          - api-level: 23
+          - api-level: 24
             target: default
             build-type: release
           - api-level: 36
