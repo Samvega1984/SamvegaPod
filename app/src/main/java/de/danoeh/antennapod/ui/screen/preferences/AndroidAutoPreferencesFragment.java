@@ -1,6 +1,8 @@
 package de.danoeh.antennapod.ui.screen.preferences;
 
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.util.Log;
 import android.widget.Toast;
 import androidx.preference.ListPreference;
@@ -36,7 +38,10 @@ public class AndroidAutoPreferencesFragment extends AnimatedPreferenceFragment {
     @Override
     public void onStart() {
         super.onStart();
-        ((PreferenceActivity) getActivity()).getSupportActionBar().setTitle(R.string.android_auto_pref);
+        if (getActivity() instanceof PreferenceActivity
+                && ((PreferenceActivity) getActivity()).getSupportActionBar() != null) {
+            ((PreferenceActivity) getActivity()).getSupportActionBar().setTitle(R.string.android_auto_pref);
+        }
     }
 
     @Override
@@ -124,8 +129,9 @@ public class AndroidAutoPreferencesFragment extends AnimatedPreferenceFragment {
             return true;
         });
 
+        Handler mainHandler = new Handler(Looper.getMainLooper());
         Preference.OnPreferenceChangeListener notifyListener = (preference, newValue) -> {
-            EventBus.getDefault().post(new AndroidAutoSettingsChangedEvent());
+            mainHandler.post(() -> EventBus.getDefault().post(new AndroidAutoSettingsChangedEvent()));
             return true;
         };
         findPreference(UserPreferences.PREF_AA_SUBSCRIPTIONS_GRID).setOnPreferenceChangeListener(notifyListener);

@@ -59,7 +59,7 @@ public class ClockSleepTimer implements SleepTimer {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             VibratorManager vibratorManager = (VibratorManager)
                     context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE);
-            vibrator = vibratorManager.getDefaultVibrator();
+            vibrator = vibratorManager != null ? vibratorManager.getDefaultVibrator() : null;
         } else {
             vibrator = (Vibrator) context.getSystemService(Context.VIBRATOR_SERVICE);
         }

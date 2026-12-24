@@ -90,7 +90,7 @@ public class FavoritesSection extends HomeSection {
 
     @Subscribe(threadMode = ThreadMode.MAIN)
     public void onEventMainThread(PlaybackPositionEvent event) {
-        if (adapter == null) {
+        if (adapter == null || viewBinding == null) {
             return;
         }
         for (int i = 0; i < adapter.getItemCount(); i++) {

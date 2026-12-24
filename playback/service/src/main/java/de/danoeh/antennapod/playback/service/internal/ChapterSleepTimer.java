@@ -17,6 +17,7 @@ public class ChapterSleepTimer extends ClockSleepTimer {
     private final ChapterProvider chapterProvider;
     private long targetChapterEndMs = C.TIME_UNSET;
     private boolean targetIsEndOfEpisode = false;
+    private boolean targetResolvedFromChapters = false;
     private long targetMediaId = PlaybackPreferences.NO_MEDIA_PLAYING;
 
     public interface ChapterProvider {
@@ -40,6 +41,7 @@ public class ChapterSleepTimer extends ClockSleepTimer {
         super.updateRemainingTime(waitingTimeOrEpisodes);
         targetChapterEndMs = C.TIME_UNSET;
         targetIsEndOfEpisode = false;
+        targetResolvedFromChapters = false;
         targetMediaId = PlaybackPreferences.NO_MEDIA_PLAYING;
     }
 
@@ -54,20 +56,22 @@ public class ChapterSleepTimer extends ClockSleepTimer {
             targetMediaId = currentMediaId;
             targetChapterEndMs = C.TIME_UNSET;
             targetIsEndOfEpisode = false;
+            targetResolvedFromChapters = false;
         }
-        if (targetChapterEndMs == C.TIME_UNSET) {
+        if (targetChapterEndMs == C.TIME_UNSET || !targetResolvedFromChapters) {
             List<Chapter> chapters = chapterProvider.getChapters();
             if (chapters != null && !chapters.isEmpty()) {
+                targetResolvedFromChapters = true;
                 int currentIdx = Chapter.getAfterPosition(chapters, event.getPosition());
-                int targetIdx = Math.max(0, currentIdx) + (int) chaptersLeft;
+                long targetIdx = Math.max(0, currentIdx) + chaptersLeft;
                 if (targetIdx < chapters.size()) {
-                    targetChapterEndMs = chapters.get(targetIdx).getStart();
+                    targetChapterEndMs = chapters.get((int) targetIdx).getStart();
                     targetIsEndOfEpisode = false;
                 } else {
                     targetChapterEndMs = event.getDuration();
                     targetIsEndOfEpisode = true;
                 }
-            } else {
+            } else if (targetChapterEndMs == C.TIME_UNSET) {
                 targetChapterEndMs = event.getDuration();
                 targetIsEndOfEpisode = true;
             }

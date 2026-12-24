@@ -123,4 +123,33 @@ public class SkipUtilsTest {
         assertEquals(100_000, outroSkip.matchedChapterStart);
         assertEquals(120_000, outroSkip.targetPositionMs);
     }
+
+    @Test
+    public void doesNotFalseMatchShortKeywordsInsideOtherWords() {
+        List<Chapter> chapters = Arrays.asList(
+                new Chapter(0, "Radio Headlines", null, null),
+                new Chapter(20_000, "Reading & Leadership Advice", null, null),
+                new Chapter(40_000, "Download Stats", null, null),
+                new Chapter(60_000, "Reintroduce the Topic", null, null),
+                new Chapter(80_000, "Ad Break", null, null),
+                new Chapter(100_000, "[Ad]", null, null),
+                new Chapter(120_000, "Mid-Ad", null, null),
+                new Chapter(140_000, "Sponsored by Acme", null, null),
+                new Chapter(160_000, "Main Show", null, null));
+
+        assertNull(SkipUtils.findChapterSkipTarget(chapters, 5_000, 180_000, "ad, sponsor, intro"));
+        assertNull(SkipUtils.findChapterSkipTarget(chapters, 25_000, 180_000, "ad, sponsor, intro"));
+        assertNull(SkipUtils.findChapterSkipTarget(chapters, 45_000, 180_000, "ad, sponsor, intro"));
+        assertNull(SkipUtils.findChapterSkipTarget(chapters, 65_000, 180_000, "ad, sponsor, intro"));
+
+        SkipUtils.ChapterSkipTarget adSkip = SkipUtils.findChapterSkipTarget(
+                chapters, 85_000, 180_000, "ad");
+        assertNotNull(adSkip);
+        assertEquals(140_000, adSkip.targetPositionMs);
+
+        SkipUtils.ChapterSkipTarget sponsorSkip = SkipUtils.findChapterSkipTarget(
+                chapters, 145_000, 180_000, "sponsor");
+        assertNotNull(sponsorSkip);
+        assertEquals(160_000, sponsorSkip.targetPositionMs);
+    }
 }

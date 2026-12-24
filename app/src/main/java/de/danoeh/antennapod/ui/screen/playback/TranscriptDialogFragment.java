@@ -51,7 +51,6 @@ public class TranscriptDialogFragment extends DialogFragment
     public static final String TAG = "TranscriptFragment";
     private TranscriptDialogBinding viewBinding;
     private Disposable disposable;
-    private FeedMedia media;
     private Transcript transcript;
     private TranscriptAdapter adapter = null;
     private boolean doInitialScroll = true;
@@ -261,22 +260,19 @@ public class TranscriptDialogFragment extends DialogFragment
         if (disposable != null) {
             disposable.dispose();
         }
-        disposable = Maybe.create(emitter -> {
-            FeedMedia media = DBReader.getFeedMedia(PlaybackPreferences.getCurrentlyPlayingFeedMediaId());
-            if (media != null) {
-                this.media = media;
-
-                transcript = TranscriptUtils.loadTranscript(this.media, forceRefresh);
-                doInitialScroll = true;
-                this.media.setTranscript(transcript);
-                emitter.onSuccess(this.media);
+        disposable = Maybe.<FeedMedia>create(emitter -> {
+            FeedMedia loadedMedia = DBReader.getFeedMedia(PlaybackPreferences.getCurrentlyPlayingFeedMediaId());
+            if (loadedMedia != null) {
+                Transcript loadedTranscript = TranscriptUtils.loadTranscript(loadedMedia, forceRefresh);
+                loadedMedia.setTranscript(loadedTranscript);
+                emitter.onSuccess(loadedMedia);
             } else {
                 emitter.onComplete();
             }
         })
         .subscribeOn(Schedulers.computation())
         .observeOn(AndroidSchedulers.mainThread())
-        .subscribe(media -> onMediaChanged((FeedMedia) media),
+        .subscribe(this::onMediaChanged,
                 error -> Log.e(TAG, Log.getStackTraceString(error)));
     }
 
@@ -284,12 +280,15 @@ public class TranscriptDialogFragment extends DialogFragment
         if (media == null) {
             return;
         }
-        this.media = media;
+        this.transcript = media.getTranscript();
+        this.doInitialScroll = true;
         loadedMediaId = media.getId();
 
         if (!media.hasTranscript()) {
-            dismiss();
-            Toast.makeText(getContext(), R.string.no_transcript_label, Toast.LENGTH_LONG).show();
+            if (getContext() != null) {
+                Toast.makeText(getContext(), R.string.no_transcript_label, Toast.LENGTH_LONG).show();
+            }
+            dismissAllowingStateLoss();
             return;
         }
 

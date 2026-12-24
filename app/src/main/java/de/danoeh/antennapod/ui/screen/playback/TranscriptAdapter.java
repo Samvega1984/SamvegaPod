@@ -129,8 +129,8 @@ public class TranscriptAdapter extends RecyclerView.Adapter<TranscriptViewholder
         String timecode = Converter.getDurationStringLong((int) seg.getStartTime());
         CharSequence displayWords = formatSegmentWords(seg.getWords(), position);
         if (!StringUtil.isBlank(seg.getSpeaker())) {
-            if (position > 0 && media.getTranscript()
-                    .getSegmentAt(position - 1).getSpeaker().equals(seg.getSpeaker())) {
+            if (position > 0 && seg.getSpeaker()
+                    .equals(media.getTranscript().getSegmentAt(position - 1).getSpeaker())) {
                 holder.viewTimecode.setVisibility(View.GONE);
                 holder.viewContent.setText(displayWords);
             } else {
@@ -184,10 +184,12 @@ public class TranscriptAdapter extends RecyclerView.Adapter<TranscriptViewholder
                 ? R.attr.colorPrimaryContainer : R.attr.colorSecondaryContainer;
         int highlightColor = ThemeUtils.getColorFromAttr(context, colorAttr);
         SpannableString spannable = new SpannableString(words);
-        while (matchIdx >= 0) {
+        while (matchIdx >= 0 && matchIdx < words.length()) {
             int endIdx = Math.min(words.length(), matchIdx + searchQuery.length());
-            spannable.setSpan(new BackgroundColorSpan(highlightColor),
-                    matchIdx, endIdx, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            if (endIdx > matchIdx) {
+                spannable.setSpan(new BackgroundColorSpan(highlightColor),
+                        matchIdx, endIdx, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            }
             matchIdx = lower.indexOf(searchQuery, endIdx);
         }
         return spannable;
@@ -213,7 +215,7 @@ public class TranscriptAdapter extends RecyclerView.Adapter<TranscriptViewholder
             return;
         }
         int index = media.getTranscript().findSegmentIndexBefore(event.getPosition());
-        if (index < 0 || index > media.getTranscript().getSegmentCount()) {
+        if (index < 0 || index >= media.getTranscript().getSegmentCount()) {
             return;
         }
         if (prevHighlightPosition != highlightPosition) {
@@ -221,7 +223,9 @@ public class TranscriptAdapter extends RecyclerView.Adapter<TranscriptViewholder
         }
         if (index != highlightPosition) {
             highlightPosition = index;
-            notifyItemChanged(prevHighlightPosition);
+            if (prevHighlightPosition >= 0) {
+                notifyItemChanged(prevHighlightPosition);
+            }
             notifyItemChanged(highlightPosition);
         }
     }
@@ -272,7 +276,7 @@ public class TranscriptAdapter extends RecyclerView.Adapter<TranscriptViewholder
     }
 
     public String getSelectedText() {
-        if (!inMultiselectMode) {
+        if (!inMultiselectMode || media == null || media.getTranscript() == null) {
             return null;
         }
         Transcript transcript = media.getTranscript();
@@ -281,10 +285,13 @@ public class TranscriptAdapter extends RecyclerView.Adapter<TranscriptViewholder
         if (selectedPositions.isEmpty()) {
             return "";
         }
-        java.util.List<Integer> sortedPositions = new java.util.ArrayList<>(selectedPositions);
-        java.util.Collections.sort(sortedPositions);
+        List<Integer> sortedPositions = new ArrayList<>(selectedPositions);
+        Collections.sort(sortedPositions);
         int prevIndex = -2;
         for (int index : sortedPositions) {
+            if (index < 0 || index >= transcript.getSegmentCount()) {
+                continue;
+            }
             if (prevIndex != -2 && index != prevIndex + 1) {
                 ss.append("\n[...]\n");
             }

@@ -147,4 +147,32 @@ public class ChapterSleepTimerTest {
         timer.playbackPositionUpdate(new PlaybackPositionEvent(90_000, 180_000));
         assertFalse(timer.isActive());
     }
+
+    @Test
+    public void resolvesChapterTargetWhenChaptersFinishLoadingAfterStart() {
+        chapters = null;
+        timer.start(1);
+        timer.playbackPositionUpdate(new PlaybackPositionEvent(10_000, 180_000));
+        assertTrue(timer.isEndingThisEpisode(170_000));
+        assertTrue(timer.isActive());
+
+        chapters = Arrays.asList(
+                new Chapter(0, "Intro", null, null),
+                new Chapter(60_000, "Topic 1", null, null),
+                new Chapter(120_000, "Outro", null, null));
+        timer.playbackPositionUpdate(new PlaybackPositionEvent(20_000, 180_000));
+        assertFalse(timer.isEndingThisEpisode(160_000));
+        assertTrue(timer.isActive());
+
+        timer.playbackPositionUpdate(new PlaybackPositionEvent(60_000, 180_000));
+        assertFalse(timer.isActive());
+    }
+
+    @Test
+    public void handlesLargeChapterCountWithoutIntegerOverflow() {
+        timer.start((long) Integer.MAX_VALUE + 5L);
+        timer.playbackPositionUpdate(new PlaybackPositionEvent(10_000, 180_000));
+        assertTrue(timer.isEndingThisEpisode(170_000));
+        assertTrue(timer.isActive());
+    }
 }

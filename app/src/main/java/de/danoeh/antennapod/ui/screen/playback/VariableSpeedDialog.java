@@ -39,7 +39,7 @@ import de.danoeh.antennapod.storage.preferences.UserPreferences;
 import de.danoeh.antennapod.ui.episodes.PlaybackSpeedUtils;
 import de.danoeh.antennapod.ui.common.ItemOffsetDecoration;
 import io.reactivex.rxjava3.android.schedulers.AndroidSchedulers;
-import io.reactivex.rxjava3.core.Observable;
+import io.reactivex.rxjava3.core.Maybe;
 import io.reactivex.rxjava3.disposables.Disposable;
 import io.reactivex.rxjava3.schedulers.Schedulers;
 import org.greenrobot.eventbus.EventBus;
@@ -98,14 +98,12 @@ public class VariableSpeedDialog extends BottomSheetDialogFragment {
         if (disposable != null) {
             disposable.dispose();
         }
-        disposable = Observable.fromCallable(() -> {
-            FeedMedia media = DBReader.getFeedMedia(PlaybackPreferences.getCurrentlyPlayingFeedMediaId());
-            return media;
-        })
+        disposable = Maybe.fromCallable(
+                        () -> DBReader.getFeedMedia(PlaybackPreferences.getCurrentlyPlayingFeedMediaId()))
                 .subscribeOn(Schedulers.computation())
                 .observeOn(AndroidSchedulers.mainThread())
                 .subscribe(media -> {
-                    currentFeed = media != null && media.getItem() != null ? media.getItem().getFeed() : null;
+                    currentFeed = media.getItem() != null ? media.getItem().getFeed() : null;
                     boolean hasPodcastPrefs = currentFeed != null && currentFeed.getPreferences() != null;
                     updatingUi = true;
                     scopeToggle.setVisibility(hasPodcastPrefs ? View.VISIBLE : View.GONE);
@@ -120,7 +118,15 @@ public class VariableSpeedDialog extends BottomSheetDialogFragment {
                     }
                     updatingUi = false;
                     refreshControlsForScope(media);
-                }, error -> Log.e(TAG, Log.getStackTraceString(error)));
+                }, error -> Log.e(TAG, Log.getStackTraceString(error)),
+                        () -> {
+                            currentFeed = null;
+                            updatingUi = true;
+                            scopeToggle.setVisibility(View.GONE);
+                            scopeToggle.check(R.id.scope_global);
+                            updatingUi = false;
+                            refreshControlsForScope(null);
+                        });
 
     }
 
@@ -330,7 +336,7 @@ public class VariableSpeedDialog extends BottomSheetDialogFragment {
         @Override
         @NonNull
         public ViewHolder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
-            Chip chip = new Chip(getContext());
+            Chip chip = new Chip(parent.getContext());
             chip.setTextAlignment(View.TEXT_ALIGNMENT_CENTER);
             chip.setChipStrokeWidth(0);
             return new ViewHolder(chip);

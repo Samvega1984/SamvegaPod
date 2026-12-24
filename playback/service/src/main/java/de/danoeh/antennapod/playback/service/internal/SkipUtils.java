@@ -14,6 +14,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
+import java.util.regex.Pattern;
 
 public final class SkipUtils {
     private static final String TAG = "SkipUtils";
@@ -144,7 +145,10 @@ public final class SkipUtils {
         }
         String lowerTitle = title.toLowerCase(Locale.ROOT);
         for (String keyword : keywords) {
-            if (lowerTitle.contains(keyword)) {
+            String pattern = keyword.length() <= 3
+                    ? "(?<![\\p{L}\\p{N}])" + Pattern.quote(keyword) + "(?![\\p{L}\\p{N}])"
+                    : "(?<![\\p{L}\\p{N}])" + Pattern.quote(keyword);
+            if (Pattern.compile(pattern).matcher(lowerTitle).find()) {
                 return true;
             }
         }

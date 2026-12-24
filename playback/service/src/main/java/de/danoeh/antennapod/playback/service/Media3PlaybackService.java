@@ -1616,13 +1616,17 @@ public class Media3PlaybackService extends MediaLibraryService {
                 sleepTimer.stop();
             }
             sleepTimer = null;
-            sessionCallback.refreshNotification(mediaSession);
+            if (mediaSession != null) {
+                sessionCallback.refreshNotification(mediaSession);
+            }
         } else if (event.isCancelled()) {
             if (sleepTimer != null && !sleepTimer.isActive()) {
                 sleepTimer = null;
             }
             applyVolumeAdaption(1.0f);
-            sessionCallback.refreshNotification(mediaSession);
+            if (mediaSession != null) {
+                sessionCallback.refreshNotification(mediaSession);
+            }
         } else if (!event.wasJustEnabled()) {
             long millisLeft = event.getMillisTimeLeft();
             if (millisLeft < SleepTimer.NOTIFICATION_THRESHOLD && millisLeft > 0) {
@@ -1648,7 +1652,9 @@ public class Media3PlaybackService extends MediaLibraryService {
             sleepTimer = new ClockSleepTimer(this);
         }
         sleepTimer.start(timeOrEpisodes);
-        sessionCallback.refreshNotification(mediaSession);
+        if (mediaSession != null) {
+            sessionCallback.refreshNotification(mediaSession);
+        }
     }
 
     private void disableSleepTimer() {
@@ -1704,7 +1710,8 @@ public class Media3PlaybackService extends MediaLibraryService {
     @SuppressWarnings("unused")
     @OptIn(markerClass = UnstableApi.class)
     public void speedPresetChanged(SpeedPresetChangedEvent event) {
-        if (currentPlayable == null || currentPlayable.getItem() == null
+        if (player == null || exoPlayer == null
+                || currentPlayable == null || currentPlayable.getItem() == null
                 || currentPlayable.getItem().getFeedId() != event.getFeedId()) {
             return;
         }
@@ -1805,8 +1812,10 @@ public class Media3PlaybackService extends MediaLibraryService {
             }
             if (currentPlayable.localFileAvailable() && updatedItem.getMedia() != null
                     && !updatedItem.getMedia().localFileAvailable()) {
-                player.stop();
-                player.clearMediaItems();
+                if (player != null) {
+                    player.stop();
+                    player.clearMediaItems();
+                }
                 currentPlayable = null;
                 PlaybackPreferences.writeNoMediaPlaying();
                 updateWidget();
@@ -1989,6 +1998,9 @@ public class Media3PlaybackService extends MediaLibraryService {
     }
 
     private void applyVolumeAdaption(float baseVolume) {
+        if (player == null) {
+            return;
+        }
         float v = baseVolume * volumeAdaptionFactor;
         if (v > 1) {
             player.setVolume(1.0f);

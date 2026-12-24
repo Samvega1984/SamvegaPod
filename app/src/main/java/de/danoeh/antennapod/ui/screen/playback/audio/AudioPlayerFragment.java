@@ -421,7 +421,11 @@ public class AudioPlayerFragment extends Fragment implements
         disposable = Completable.fromAction(() -> ChapterUtils.loadChapters(media, getContext(), false))
                 .subscribeOn(Schedulers.computation())
                 .observeOn(AndroidSchedulers.mainThread())
-                .subscribe(this::updateUi, error -> Log.e(TAG, Log.getStackTraceString(error)));
+                .subscribe(() -> {
+                    if (currentMedia == media) {
+                        updateUi();
+                    }
+                }, error -> Log.e(TAG, Log.getStackTraceString(error)));
     }
 
     private void updateUi() {
@@ -557,7 +561,11 @@ public class AudioPlayerFragment extends Fragment implements
         }
 
         if (fromUser) {
-            float prog = progress / ((float) seekBar.getMax());
+            int max = seekBar.getMax();
+            if (max <= 0) {
+                return;
+            }
+            float prog = progress / ((float) max);
             float playbackSpeed = PlaybackSpeedUtils.getCurrentPlaybackSpeed(currentMedia);
             TimeSpeedConverter converter = new TimeSpeedConverter(playbackSpeed);
             int duration = currentMedia.getDuration();
@@ -605,15 +613,23 @@ public class AudioPlayerFragment extends Fragment implements
         if (seekedToChapterStart) {
             seekedToChapterStart = false;
         } else if (currentMedia != null) {
-            final float prog = seekBar.getProgress() / ((float) seekBar.getMax());
-            final FeedMedia media = currentMedia;
-            PlaybackController.bindToMedia3Service(getContext(), controller -> {
-                if (controller.getCurrentMediaItem() != null) {
-                    controller.seekTo((long) (controller.getDuration() * prog));
-                } else {
-                    seekWithoutPlaybackService(media, (int) (media.getDuration() * prog));
-                }
-            });
+            int max = seekBar.getMax();
+            if (max > 0) {
+                final float prog = seekBar.getProgress() / ((float) max);
+                final FeedMedia media = currentMedia;
+                PlaybackController.bindToMedia3Service(getContext(), controller -> {
+                    if (controller.getCurrentMediaItem() != null) {
+                        long duration = controller.getDuration();
+                        if (duration > 0) {
+                            controller.seekTo((long) (duration * prog));
+                        } else if (media.getDuration() > 0) {
+                            controller.seekTo((long) (media.getDuration() * prog));
+                        }
+                    } else {
+                        seekWithoutPlaybackService(media, (int) (media.getDuration() * prog));
+                    }
+                });
+            }
         }
         cardViewSeek.setScaleX(1f);
         cardViewSeek.setScaleY(1f);
@@ -631,6 +647,9 @@ public class AudioPlayerFragment extends Fragment implements
     }
 
     public void setupOptionsMenu() {
+        if (currentMedia == null || currentMedia.getItem() == null) {
+            return;
+        }
         FeedItemMenuHandler.onPrepareMenu(toolbar.getMenu(),
                 Collections.singletonList(currentMedia.getItem()));
         FavoriteAnimation.animateIfNewlyFavorite(toolbar, R.id.remove_from_favorites_item, currentMedia.getItem());
@@ -655,8 +674,10 @@ public class AudioPlayerFragment extends Fragment implements
             new SleepTimerDialog().show(getChildFragmentManager(), "SleepTimerDialog");
             return true;
         } else if (itemId == R.id.transcript_item) {
-            new TranscriptDialogFragment().show(
-                    getActivity().getSupportFragmentManager(), TranscriptDialogFragment.TAG);
+            if (getActivity() != null) {
+                new TranscriptDialogFragment().show(
+                        getActivity().getSupportFragmentManager(), TranscriptDialogFragment.TAG);
+            }
             return true;
         }
         return false;

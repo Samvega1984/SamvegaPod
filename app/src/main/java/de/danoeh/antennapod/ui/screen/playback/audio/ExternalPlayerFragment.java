@@ -205,7 +205,7 @@ public class ExternalPlayerFragment extends Fragment {
 
     @Subscribe(threadMode = ThreadMode.MAIN)
     public void onPositionObserverUpdate(PlaybackPositionEvent event) {
-        if (event.getPosition() == FeedMedia.INVALID_TIME || event.getDuration() <= 0) {
+        if (progressBar == null || event.getPosition() == FeedMedia.INVALID_TIME || event.getDuration() <= 0) {
             return;
         }
         progressBar.setProgress((int) ((double) event.getPosition() / event.getDuration() * 100));

@@ -314,7 +314,8 @@ public class SubscriptionFragment extends Fragment
             chipSort.setText(R.string.sort);
         }
         chipFilter.setChecked(UserPreferences.getSubscriptionsFilter().isEnabled());
-        int columns = prefs.getInt(PREF_NUM_COLUMNS, getDefaultNumOfColumns());
+        int columns = Math.max(MIN_NUM_COLUMNS,
+                Math.min(COLUMN_CHECKBOX_IDS.length, prefs.getInt(PREF_NUM_COLUMNS, getDefaultNumOfColumns())));
         if (columns == 1) {
             chipLayoutToggle.setText(R.string.subscriptions_view_grid);
             chipLayoutToggle.setChipIconResource(R.drawable.ic_view_grid_24);
@@ -326,7 +327,8 @@ public class SubscriptionFragment extends Fragment
     }
 
     private void refreshToolbarState() {
-        int columns = prefs.getInt(PREF_NUM_COLUMNS, getDefaultNumOfColumns());
+        int columns = Math.max(MIN_NUM_COLUMNS,
+                Math.min(COLUMN_CHECKBOX_IDS.length, prefs.getInt(PREF_NUM_COLUMNS, getDefaultNumOfColumns())));
         toolbar.getMenu().findItem(COLUMN_CHECKBOX_IDS[columns - MIN_NUM_COLUMNS]).setChecked(true);
         toolbar.getMenu().findItem(R.id.pref_show_subscription_title).setVisible(columns > 1);
         toolbar.getMenu().findItem(R.id.pref_show_subscription_title)
@@ -535,6 +537,10 @@ public class SubscriptionFragment extends Fragment
                             tagsRecycler.setVisibility(shouldShowTags ? View.VISIBLE : View.GONE);
                             // Scroll to center the selected tag
                             tagsRecycler.post(() -> {
+                                if (tagAdapter == null || tagsRecycler == null
+                                        || !(tagsRecycler.getLayoutManager() instanceof LinearLayoutManager)) {
+                                    return;
+                                }
                                 int selectedPosition = tagAdapter.getSelectedTagPosition();
                                 if (selectedPosition < 0) {
                                     return;
@@ -554,6 +560,9 @@ public class SubscriptionFragment extends Fragment
                             });
                         }
                     }, error -> {
+                        if (progressBar != null) {
+                            progressBar.setVisibility(View.GONE);
+                        }
                         Log.e(TAG, Log.getStackTraceString(error));
                     });
         updateFilterVisibility();
@@ -740,6 +749,10 @@ public class SubscriptionFragment extends Fragment
     }
 
     public Pair<Integer, Integer> getScrollPosition() {
+        if (subscriptionRecycler == null
+                || !(subscriptionRecycler.getLayoutManager() instanceof LinearLayoutManager)) {
+            return null;
+        }
         LinearLayoutManager layoutManager = (LinearLayoutManager) subscriptionRecycler.getLayoutManager();
         int firstItem = layoutManager.findFirstVisibleItemPosition();
         View firstItemView = layoutManager.findViewByPosition(firstItem);
@@ -748,7 +761,9 @@ public class SubscriptionFragment extends Fragment
     }
 
     public void restoreScrollPosition(Pair<Integer, Integer> scrollPosition) {
-        if (scrollPosition == null || (scrollPosition.first == 0 && scrollPosition.second == 0)) {
+        if (scrollPosition == null || (scrollPosition.first == 0 && scrollPosition.second == 0)
+                || subscriptionRecycler == null
+                || !(subscriptionRecycler.getLayoutManager() instanceof LinearLayoutManager)) {
             return;
         }
         LinearLayoutManager layoutManager = (LinearLayoutManager) subscriptionRecycler.getLayoutManager();
