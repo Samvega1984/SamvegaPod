@@ -57,8 +57,10 @@ import io.reactivex.rxjava3.schedulers.Schedulers;
 import java.text.DecimalFormat;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -428,21 +430,8 @@ public class MediaLibrarySessionCallback implements MediaLibraryService.MediaLib
         String searchQuery = requestedItem.requestMetadata.searchQuery;
         Bundle requestExtras = requestedItem.requestMetadata.extras;
         if (searchQuery != null || hasVoiceSearchExtras(requestExtras)) {
-            VoiceIntent intent = resolveVoiceSearchIntent(searchQuery, requestExtras);
-            if (intent == VoiceIntent.RESUME) {
-                return playbackResumption(true);
-            }
             SettableFuture<MediaSession.MediaItemsWithStartPosition> future = SettableFuture.create();
-            Maybe.fromCallable(() -> {
-                if (intent != VoiceIntent.NONE) {
-                    return findVoiceIntentMedia(intent);
-                }
-                String resolvedQuery = extractStructuredVoiceQuery(searchQuery, requestExtras);
-                if (TextUtils.isEmpty(resolvedQuery)) {
-                    return null;
-                }
-                return findBestVoiceSearchMedia(resolvedQuery);
-            })
+            Maybe.fromCallable(() -> findVoiceSearchMedia(searchQuery, requestExtras))
                     .subscribeOn(Schedulers.io())
                     .subscribe(media -> {
                         long startPosition = SkipUtils.skipIntroIfNecessary(context, media);
@@ -528,24 +517,7 @@ public class MediaLibrarySessionCallback implements MediaLibraryService.MediaLib
     private ListenableFuture<MediaSession.MediaItemsWithStartPosition> playbackResumption(
             boolean fallbackToRecentEpisode) {
         SettableFuture<MediaSession.MediaItemsWithStartPosition> future = SettableFuture.create();
-        Maybe.fromCallable(() -> {
-            FeedMedia media = DBReader.getFeedMedia(PlaybackPreferences.getCurrentlyPlayingFeedMediaId());
-            if (media == null) {
-                Log.d(TAG, "onPlaybackResumption: trying paused queue now");
-                List<FeedItem> recentQueue = DBReader.getPausedQueue(1);
-                if (!recentQueue.isEmpty()) {
-                    media = recentQueue.get(0).getMedia();
-                }
-            }
-            if (media == null && fallbackToRecentEpisode) {
-                Log.d(TAG, "onPlaybackResumption: trying recent episodes now");
-                List<FeedItem> items = DBReader.getEpisodes(0, 1, FeedItemFilter.unfiltered(), SortOrder.DATE_NEW_OLD);
-                if (!items.isEmpty()) {
-                    media = items.get(0).getMedia();
-                }
-            }
-            return media;
-        })
+        Maybe.fromCallable(() -> findResumableMedia(fallbackToRecentEpisode))
                 .subscribeOn(Schedulers.io())
                 .subscribe(
                         media -> {
@@ -586,6 +558,18 @@ public class MediaLibrarySessionCallback implements MediaLibraryService.MediaLib
                 MediaConstants.DESCRIPTION_EXTRAS_VALUE_CONTENT_STYLE_LIST_ITEM);
         final MediaLibraryService.LibraryParams libraryParams = new MediaLibraryService.LibraryParams.Builder()
                 .setExtras(rootExtras).build();
+        if (params != null && params.isOffline) {
+            return Futures.immediateFuture(LibraryResult.ofItem(
+                    createBrowsableMediaItem(MEDIA_ID_DOWNLOADS), libraryParams));
+        }
+        if (params != null && params.isRecent) {
+            return Futures.immediateFuture(LibraryResult.ofItem(
+                    createBrowsableMediaItem(MEDIA_ID_CONTINUE_LISTENING), libraryParams));
+        }
+        if (params != null && params.isSuggested) {
+            return Futures.immediateFuture(LibraryResult.ofItem(
+                    createBrowsableMediaItem(MEDIA_ID_HOME), libraryParams));
+        }
         if ("com.google.android.googlequicksearchbox".equals(browser.getPackageName())) {
             // Android Auto "for you" screen
             return Futures.immediateFuture(LibraryResult.ofItem(
@@ -813,16 +797,80 @@ public class MediaLibrarySessionCallback implements MediaLibraryService.MediaLib
         return future;
     }
 
+    @WorkerThread
+    @Nullable
+    public static FeedMedia findVoiceSearchMedia(@Nullable String searchQuery, @Nullable Bundle extras) {
+        VoiceIntent intent = resolveVoiceSearchIntent(searchQuery, extras);
+        if (intent == VoiceIntent.RESUME) {
+            return findResumableMedia(true);
+        }
+        if (intent != VoiceIntent.NONE) {
+            FeedMedia media = findVoiceIntentMedia(intent);
+            if (media == null && (intent == VoiceIntent.QUEUE || intent == VoiceIntent.INBOX)) {
+                return findResumableMedia(true);
+            }
+            return media;
+        }
+        List<String> candidates = extractVoiceSearchCandidates(searchQuery, extras);
+        if (candidates.isEmpty()) {
+            return findResumableMedia(true);
+        }
+        for (String candidate : candidates) {
+            FeedMedia media = findBestVoiceSearchMedia(candidate);
+            if (media != null) {
+                return media;
+            }
+        }
+        return null;
+    }
+
+    @WorkerThread
+    @Nullable
+    private static FeedMedia findResumableMedia(boolean fallbackToRecentEpisode) {
+        FeedMedia media = DBReader.getFeedMedia(PlaybackPreferences.getCurrentlyPlayingFeedMediaId());
+        if (media == null) {
+            Log.d(TAG, "onPlaybackResumption: trying paused queue now");
+            List<FeedItem> recentQueue = DBReader.getPausedQueue(1);
+            if (!recentQueue.isEmpty()) {
+                media = recentQueue.get(0).getMedia();
+            }
+        }
+        if (media == null && fallbackToRecentEpisode) {
+            for (FeedItem item : DBReader.getQueue()) {
+                if (item.getMedia() != null) {
+                    return item.getMedia();
+                }
+            }
+            media = findFirstPlayable(new FeedItemFilter(FeedItemFilter.UNPLAYED));
+        }
+        if (media == null && fallbackToRecentEpisode) {
+            Log.d(TAG, "onPlaybackResumption: trying recent episodes now");
+            media = findFirstPlayable(FeedItemFilter.unfiltered());
+        }
+        return media;
+    }
+
     private static boolean hasVoiceSearchExtras(@Nullable Bundle extras) {
         if (extras == null) {
             return false;
         }
         return !TextUtils.isEmpty(extras.getString(MediaStore.EXTRA_MEDIA_ARTIST))
                 || !TextUtils.isEmpty(extras.getString(MediaStore.EXTRA_MEDIA_ALBUM))
-                || !TextUtils.isEmpty(extras.getString(MediaStore.EXTRA_MEDIA_TITLE));
+                || !TextUtils.isEmpty(extras.getString(MediaStore.EXTRA_MEDIA_TITLE))
+                || !TextUtils.isEmpty(extras.getString(MediaStore.EXTRA_MEDIA_PLAYLIST))
+                || !TextUtils.isEmpty(extras.getString(MediaStore.EXTRA_MEDIA_GENRE));
     }
 
     static VoiceIntent resolveVoiceSearchIntent(@Nullable String searchQuery, @Nullable Bundle extras) {
+        if (extras != null) {
+            String playlist = extras.getString(MediaStore.EXTRA_MEDIA_PLAYLIST);
+            if (!TextUtils.isEmpty(playlist)) {
+                VoiceIntent playlistIntent = mapNormalizedVoiceIntent(normalizeVoiceQuery(playlist));
+                if (playlistIntent != VoiceIntent.NONE && playlistIntent != VoiceIntent.RESUME) {
+                    return playlistIntent;
+                }
+            }
+        }
         if (searchQuery == null && !hasVoiceSearchExtras(extras)) {
             return VoiceIntent.NONE;
         }
@@ -832,14 +880,25 @@ public class MediaLibrarySessionCallback implements MediaLibraryService.MediaLib
         if (searchQuery == null) {
             return VoiceIntent.NONE;
         }
-        String normalized = normalizeVoiceQuery(searchQuery);
+        return mapNormalizedVoiceIntent(normalizeVoiceQuery(searchQuery));
+    }
+
+    private static VoiceIntent mapNormalizedVoiceIntent(String normalized) {
         switch (normalized) {
             case "":
+            case "samvegapod":
             case "something":
+            case "anything":
+            case "podcast":
+            case "podcasts":
+            case "episode":
+            case "episodes":
+            case "audio":
             case "continue":
             case "resume":
             case "current":
             case "continue listening":
+            case "listening":
                 return VoiceIntent.RESUME;
             case "queue":
             case "up next":
@@ -867,8 +926,16 @@ public class MediaLibrarySessionCallback implements MediaLibraryService.MediaLib
 
     private static String normalizeVoiceQuery(String raw) {
         String normalized = raw.toLowerCase(Locale.ROOT).trim().replaceAll("\\s+", " ");
-        String[] prefixes = {"play ", "my ", "the ", "podcast ", "podcasts ", "episodes ", "episode "};
-        String[] suffixes = {" podcasts", " podcast", " episodes", " episode"};
+        String[] prefixes = {
+                "play ", "start ", "listen to ", "open ", "pull up ", "put on ",
+                "my ", "the ", "a ", "an ", "some ", "any ",
+                "podcast ", "podcasts ", "episodes ", "episode "
+        };
+        String[] suffixes = {
+                " on samvegapod", " in samvegapod", " with samvegapod", " using samvegapod",
+                " from samvegapod", " podcasts", " podcast", " episodes", " episode",
+                " the", " my", " a", " an", " some", " any"
+        };
         boolean stripped;
         do {
             stripped = false;
@@ -888,6 +955,82 @@ public class MediaLibrarySessionCallback implements MediaLibraryService.MediaLib
         return normalized;
     }
 
+    static String cleanMediaSearchQuery(@Nullable String raw) {
+        if (raw == null) {
+            return "";
+        }
+        String cleaned = raw.trim().replaceAll("\\s+", " ");
+        String[] prefixes = {
+                "play ", "start ", "listen to ", "open ", "pull up ", "put on ",
+                "latest episode of ", "newest episode of ", "new episode of ",
+                "most recent episode of ", "last episode of ", "an episode of ",
+                "episode of ", "episodes of ", "the ", "podcast "
+        };
+        String[] suffixes = {
+                " on samvegapod", " in samvegapod", " with samvegapod", " using samvegapod",
+                " from samvegapod", " podcasts", " podcast", " episodes", " episode"
+        };
+        boolean stripped;
+        do {
+            stripped = false;
+            String lower = cleaned.toLowerCase(Locale.ROOT);
+            for (String prefix : prefixes) {
+                if (lower.startsWith(prefix)) {
+                    cleaned = cleaned.substring(prefix.length()).trim();
+                    lower = cleaned.toLowerCase(Locale.ROOT);
+                    stripped = true;
+                }
+            }
+            for (String suffix : suffixes) {
+                if (lower.endsWith(suffix)) {
+                    cleaned = cleaned.substring(0, cleaned.length() - suffix.length()).trim();
+                    lower = cleaned.toLowerCase(Locale.ROOT);
+                    stripped = true;
+                }
+            }
+        } while (stripped);
+        return cleaned;
+    }
+
+    static List<String> extractVoiceSearchCandidates(@Nullable String searchQuery, @Nullable Bundle extras) {
+        LinkedHashSet<String> candidates = new LinkedHashSet<>();
+        if (extras != null) {
+            String focus = extras.getString(MediaStore.EXTRA_MEDIA_FOCUS);
+            if (MediaStore.Audio.Albums.ENTRY_CONTENT_TYPE.equals(focus)) {
+                addIfNotEmpty(candidates, extras.getString(MediaStore.EXTRA_MEDIA_ALBUM));
+            } else if (MediaStore.Audio.Artists.ENTRY_CONTENT_TYPE.equals(focus)) {
+                addIfNotEmpty(candidates, extras.getString(MediaStore.EXTRA_MEDIA_ARTIST));
+            } else if (MediaStore.Audio.Playlists.ENTRY_CONTENT_TYPE.equals(focus)) {
+                addIfNotEmpty(candidates, extras.getString(MediaStore.EXTRA_MEDIA_PLAYLIST));
+            } else if (!TextUtils.isEmpty(focus)) {
+                addIfNotEmpty(candidates, extras.getString(MediaStore.EXTRA_MEDIA_TITLE));
+            }
+            addIfNotEmpty(candidates, extras.getString(MediaStore.EXTRA_MEDIA_TITLE));
+            addIfNotEmpty(candidates, extras.getString(MediaStore.EXTRA_MEDIA_ALBUM));
+            addIfNotEmpty(candidates, extras.getString(MediaStore.EXTRA_MEDIA_ARTIST));
+            addIfNotEmpty(candidates, extras.getString(MediaStore.EXTRA_MEDIA_PLAYLIST));
+        }
+        String cleanedQuery = cleanMediaSearchQuery(searchQuery);
+        addIfNotEmpty(candidates, cleanedQuery);
+        addIfNotEmpty(candidates, searchQuery);
+        return new ArrayList<>(candidates);
+    }
+
+    @Nullable
+    public static String getBestFallbackSearchQuery(@Nullable String searchQuery, @Nullable Bundle extras) {
+        List<String> candidates = extractVoiceSearchCandidates(searchQuery, extras);
+        return candidates.isEmpty() ? null : candidates.get(0);
+    }
+
+    private static void addIfNotEmpty(Set<String> target, @Nullable String value) {
+        if (value != null) {
+            String trimmed = value.trim();
+            if (!trimmed.isEmpty()) {
+                target.add(trimmed);
+            }
+        }
+    }
+
     @Nullable
     static String extractStructuredVoiceQuery(@Nullable String searchQuery, @Nullable Bundle extras) {
         if (extras != null && (searchQuery == null || searchQuery.trim().isEmpty())) {
@@ -903,13 +1046,17 @@ public class MediaLibrarySessionCallback implements MediaLibraryService.MediaLib
             if (!TextUtils.isEmpty(artist)) {
                 return artist.trim();
             }
+            String playlist = extras.getString(MediaStore.EXTRA_MEDIA_PLAYLIST);
+            if (!TextUtils.isEmpty(playlist)) {
+                return playlist.trim();
+            }
         }
         return searchQuery != null ? searchQuery.trim() : null;
     }
 
     @WorkerThread
     @Nullable
-    private FeedMedia findVoiceIntentMedia(VoiceIntent intent) {
+    private static FeedMedia findVoiceIntentMedia(VoiceIntent intent) {
         switch (intent) {
             case QUEUE:
                 for (FeedItem item : DBReader.getQueue()) {
@@ -941,7 +1088,7 @@ public class MediaLibrarySessionCallback implements MediaLibraryService.MediaLib
 
     @WorkerThread
     @Nullable
-    private FeedMedia findFirstPlayable(FeedItemFilter filter) {
+    private static FeedMedia findFirstPlayable(FeedItemFilter filter) {
         List<FeedItem> items = DBReader.getEpisodes(0, 10, filter, SortOrder.DATE_NEW_OLD);
         for (FeedItem item : items) {
             if (item.getMedia() != null) {
@@ -1178,9 +1325,36 @@ public class MediaLibrarySessionCallback implements MediaLibraryService.MediaLib
 
     @WorkerThread
     @Nullable
-    private FeedMedia findBestVoiceSearchMedia(String searchQuery) {
+    private static FeedMedia findBestVoiceSearchMedia(String searchQuery) {
         List<Feed> matchingFeeds = DBReader.searchFeeds(searchQuery, FeedItemFilter.unfiltered());
-        for (Feed feed : matchingFeeds) {
+        FeedMedia fromFeed = findFirstPlayableInSubscribedFeeds(matchingFeeds);
+        if (fromFeed != null) {
+            return fromFeed;
+        }
+        List<Feed> fuzzyFeeds = findFuzzySubscribedFeeds(searchQuery);
+        fromFeed = findFirstPlayableInSubscribedFeeds(fuzzyFeeds);
+        if (fromFeed != null) {
+            return fromFeed;
+        }
+        List<FeedItem> results = DBReader.searchFeedItems(0, searchQuery, FeedItemFilter.unfiltered());
+        FeedMedia firstMatch = null;
+        for (FeedItem result : results) {
+            if (result.getMedia() != null) {
+                if (!result.isPlayed()) {
+                    return result.getMedia();
+                }
+                if (firstMatch == null) {
+                    firstMatch = result.getMedia();
+                }
+            }
+        }
+        return firstMatch;
+    }
+
+    @WorkerThread
+    @Nullable
+    private static FeedMedia findFirstPlayableInSubscribedFeeds(List<Feed> feeds) {
+        for (Feed feed : feeds) {
             if (feed.getState() != Feed.STATE_SUBSCRIBED) {
                 continue;
             }
@@ -1199,31 +1373,100 @@ public class MediaLibrarySessionCallback implements MediaLibraryService.MediaLib
                 }
             }
         }
-        List<FeedItem> results = DBReader.searchFeedItems(0, searchQuery, FeedItemFilter.unfiltered());
-        FeedMedia firstMatch = null;
-        for (FeedItem result : results) {
-            if (result.getMedia() != null) {
-                if (!result.isPlayed()) {
-                    return result.getMedia();
-                }
-                if (firstMatch == null) {
-                    firstMatch = result.getMedia();
+        return null;
+    }
+
+    private static String normalizeForFuzzyMatch(@Nullable String raw) {
+        if (TextUtils.isEmpty(raw)) {
+            return "";
+        }
+        String normalized = raw.toLowerCase(Locale.ROOT)
+                .replace("&", " and ")
+                .replace("'", "")
+                .replace("’", "")
+                .replaceAll("[^\\p{L}\\p{N}]+", " ")
+                .trim()
+                .replaceAll("\\s+", " ");
+        if (normalized.startsWith("the ")) {
+            normalized = normalized.substring(4).trim();
+        }
+        return normalized;
+    }
+
+    @WorkerThread
+    private static List<Feed> findFuzzySubscribedFeeds(String searchQuery) {
+        String normQuery = normalizeForFuzzyMatch(searchQuery);
+        if (normQuery.isEmpty()) {
+            return Collections.emptyList();
+        }
+        String[] tokens = normQuery.split(" ");
+        List<Pair<Integer, Feed>> scored = new ArrayList<>();
+        for (Feed feed : DBReader.getFeedList()) {
+            if (feed.getState() != Feed.STATE_SUBSCRIBED) {
+                continue;
+            }
+            String normTitle = normalizeForFuzzyMatch(feed.getTitle());
+            String normAuthor = normalizeForFuzzyMatch(feed.getAuthor());
+            int score = -1;
+            if (!normTitle.isEmpty()) {
+                if (normTitle.equals(normQuery)) {
+                    score = 0;
+                } else if (normTitle.startsWith(normQuery)) {
+                    score = 1;
+                } else if (normTitle.contains(normQuery)) {
+                    score = 2;
+                } else if (containsAllTokens(normTitle + " " + normAuthor, tokens)) {
+                    score = 3;
                 }
             }
+            if (score < 0 && !normAuthor.isEmpty() && normAuthor.contains(normQuery)) {
+                score = 4;
+            }
+            if (score >= 0) {
+                scored.add(new Pair<>(score, feed));
+            }
         }
-        return firstMatch;
+        Collections.sort(scored, Comparator
+                .comparingInt((Pair<Integer, Feed> pair) -> pair.first)
+                .thenComparingInt(pair -> pair.second.getTitle() != null
+                        ? pair.second.getTitle().length() : Integer.MAX_VALUE));
+        List<Feed> result = new ArrayList<>(scored.size());
+        for (Pair<Integer, Feed> pair : scored) {
+            result.add(pair.second);
+        }
+        return result;
+    }
+
+    private static boolean containsAllTokens(String haystack, String[] tokens) {
+        if (haystack.isEmpty() || tokens.length == 0) {
+            return false;
+        }
+        for (String token : tokens) {
+            if (!token.isEmpty() && !haystack.contains(token)) {
+                return false;
+            }
+        }
+        return true;
     }
 
     @WorkerThread
     private ImmutableList<MediaItem> searchBrowseItems(String query) {
+        String cleaned = cleanMediaSearchQuery(query);
+        String effectiveQuery = !cleaned.isEmpty() ? cleaned : query;
         ImmutableList.Builder<MediaItem> builder = ImmutableList.builder();
-        List<Feed> matchingFeeds = DBReader.searchFeeds(query, FeedItemFilter.unfiltered());
+        Set<Long> seenFeedIds = new HashSet<>();
+        List<Feed> matchingFeeds = DBReader.searchFeeds(effectiveQuery, FeedItemFilter.unfiltered());
         for (Feed feed : matchingFeeds) {
-            if (feed.getState() == Feed.STATE_SUBSCRIBED) {
+            if (feed.getState() == Feed.STATE_SUBSCRIBED && seenFeedIds.add(feed.getId())) {
                 builder.add(MediaItemAdapter.fromFeed(context, feed, feed.getAuthor()));
             }
         }
-        List<FeedItem> items = DBReader.searchFeedItems(0, query, FeedItemFilter.unfiltered());
+        for (Feed feed : findFuzzySubscribedFeeds(effectiveQuery)) {
+            if (seenFeedIds.add(feed.getId())) {
+                builder.add(MediaItemAdapter.fromFeed(context, feed, feed.getAuthor()));
+            }
+        }
+        List<FeedItem> items = DBReader.searchFeedItems(0, effectiveQuery, FeedItemFilter.unfiltered());
         builder.addAll(MediaItemAdapter.fromItemList(context, items));
         return builder.build();
     }
@@ -1232,6 +1475,15 @@ public class MediaLibrarySessionCallback implements MediaLibraryService.MediaLib
     private List<MediaItem> enrichMediaItems(List<MediaItem> mediaItems) {
         ImmutableList.Builder<MediaItem> builder = ImmutableList.builder();
         for (MediaItem item : mediaItems) {
+            String searchQuery = item.requestMetadata.searchQuery;
+            Bundle requestExtras = item.requestMetadata.extras;
+            if (searchQuery != null || hasVoiceSearchExtras(requestExtras)) {
+                FeedMedia media = findVoiceSearchMedia(searchQuery, requestExtras);
+                if (media != null) {
+                    builder.add(MediaItemAdapter.fromPlayable(context, media, false));
+                }
+                continue;
+            }
             try {
                 long mediaId = Long.parseLong(item.mediaId);
                 FeedMedia media = DBReader.getFeedMedia(mediaId);

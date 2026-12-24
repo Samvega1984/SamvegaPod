@@ -1,5 +1,44 @@
 <?xml version="1.0" encoding="utf-8"?>
 <shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <capability android:name="actions.intent.PLAY_MEDIA">
+        <intent
+            android:action="android.media.action.MEDIA_PLAY_FROM_SEARCH"
+            android:targetPackage="@string/app_package_id"
+            android:targetClass="de.danoeh.antennapod.activity.MainActivity">
+            <parameter
+                android:name="media.name"
+                android:key="android.media.extra.MEDIA_TITLE" />
+            <parameter
+                android:name="media.artist.name"
+                android:key="android.media.extra.MEDIA_ARTIST" />
+            <parameter
+                android:name="media.album.name"
+                android:key="android.media.extra.MEDIA_ALBUM" />
+        </intent>
+    </capability>
+
+    <capability android:name="actions.intent.GET_THING">
+        <intent
+            android:action="android.intent.action.SEARCH"
+            android:targetPackage="@string/app_package_id"
+            android:targetClass="de.danoeh.antennapod.activity.MainActivity">
+            <parameter
+                android:name="thing.name"
+                android:key="query" />
+        </intent>
+    </capability>
+
+    <capability android:name="actions.intent.OPEN_APP_FEATURE">
+        <intent
+            android:action="de.danoeh.antennapod.intents.MAIN_ACTIVITY"
+            android:targetPackage="@string/app_package_id"
+            android:targetClass="de.danoeh.antennapod.activity.MainActivity">
+            <parameter
+                android:name="feature"
+                android:key="app_feature" />
+        </intent>
+    </capability>
+
     <shortcut
         android:enabled="true"
         android:icon="@drawable/ic_shortcut_playlist"
@@ -12,6 +51,11 @@
                 android:name="fragment_tag"
                 android:value="QueueFragment" />
         </intent>
+        <capability-binding android:key="actions.intent.OPEN_APP_FEATURE">
+            <parameter-binding
+                android:key="feature"
+                android:value="@string/queue_label" />
+        </capability-binding>
     </shortcut>
 
     <shortcut
@@ -26,6 +70,11 @@
                 android:name="fragment_tag"
                 android:value="EpisodesFragment" />
         </intent>
+        <capability-binding android:key="actions.intent.OPEN_APP_FEATURE">
+            <parameter-binding
+                android:key="feature"
+                android:value="@string/episodes_label" />
+        </capability-binding>
     </shortcut>
 
     <shortcut
@@ -40,6 +89,11 @@
                 android:name="fragment_tag"
                 android:value="SubscriptionFragment" />
         </intent>
+        <capability-binding android:key="actions.intent.OPEN_APP_FEATURE">
+            <parameter-binding
+                android:key="feature"
+                android:value="@string/subscriptions_label" />
+        </capability-binding>
     </shortcut>
 
     <shortcut

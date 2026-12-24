@@ -1,11 +1,13 @@
 package de.danoeh.antennapod.activity;
 
+import android.app.SearchManager;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.res.Configuration;
 import android.media.AudioManager;
 import android.net.Uri;
 import android.os.Bundle;
+import android.provider.MediaStore;
 import android.util.DisplayMetrics;
 import android.util.Log;
 import android.view.KeyEvent;
@@ -51,6 +53,8 @@ import de.danoeh.antennapod.net.common.NetworkUtils;
 import de.danoeh.antennapod.net.sync.serviceinterface.SynchronizationQueue;
 import de.danoeh.antennapod.playback.cast.CastEnabledActivity;
 import de.danoeh.antennapod.playback.service.PlaybackController;
+import de.danoeh.antennapod.playback.service.PlaybackServiceStarter;
+import de.danoeh.antennapod.playback.service.internal.MediaLibrarySessionCallback;
 import de.danoeh.antennapod.storage.databasemaintenanceservice.DatabaseMaintenanceWorker;
 import de.danoeh.antennapod.storage.importexport.AutomaticDatabaseExportWorker;
 import de.danoeh.antennapod.storage.preferences.PlaybackPreferences;
@@ -82,12 +86,17 @@ import de.danoeh.antennapod.ui.screen.rating.RatingDialogManager;
 import de.danoeh.antennapod.ui.screen.subscriptions.SubscriptionFragment;
 import de.danoeh.antennapod.ui.statistics.StatisticsFragment;
 import de.danoeh.antennapod.ui.common.BottomSheetBackPressedCallback;
+import io.reactivex.rxjava3.android.schedulers.AndroidSchedulers;
+import io.reactivex.rxjava3.core.Maybe;
+import io.reactivex.rxjava3.disposables.Disposable;
+import io.reactivex.rxjava3.schedulers.Schedulers;
 import org.apache.commons.lang3.ArrayUtils;
 import org.greenrobot.eventbus.EventBus;
 import org.greenrobot.eventbus.Subscribe;
 import org.greenrobot.eventbus.ThreadMode;
 
 import java.util.HashMap;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 
@@ -103,6 +112,7 @@ public class MainActivity extends CastEnabledActivity implements NavigationToolb
     public static final String PREF_IS_FIRST_LAUNCH = "prefMainActivityIsFirstLaunch";
 
     public static final String EXTRA_REFRESH_ON_START = "refresh_on_start";
+    public static final String EXTRA_APP_FEATURE = "app_feature";
     public static final String KEY_GENERATED_VIEW_ID = "generated_view_id";
 
     private @Nullable DrawerLayout drawerLayout;
@@ -112,6 +122,7 @@ public class MainActivity extends CastEnabledActivity implements NavigationToolb
     private ViewPagerBottomSheetBehavior<FragmentContainerView> sheetBehavior;
     private BottomSheetBackPressedCallback bottomSheetBackPressedCallback;
     private OnBackPressedCallback openDefaultPageBackPressedCallback;
+    private Disposable voiceSearchDisposable;
     private int lastTheme = 0;
     private Insets systemBarInsets = Insets.NONE;
     private boolean openPlayerWhenVisible = false;
@@ -382,6 +393,9 @@ public class MainActivity extends CastEnabledActivity implements NavigationToolb
         }
         if (bottomNavigation != null) {
             bottomNavigation.onDestroyView();
+        }
+        if (voiceSearchDisposable != null) {
+            voiceSearchDisposable.dispose();
         }
     }
 
@@ -744,7 +758,18 @@ public class MainActivity extends CastEnabledActivity implements NavigationToolb
     private void handleNavIntent() {
         Log.d(TAG, "handleNavIntent()");
         Intent intent = getIntent();
-        if (intent.hasExtra(MainActivityStarter.EXTRA_EPISODE_ID)) {
+        if (MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH.equals(intent.getAction())) {
+            handleMediaPlayFromSearch(intent);
+        } else if (Intent.ACTION_SEARCH.equals(intent.getAction())) {
+            String query = intent.getStringExtra(SearchManager.QUERY);
+            if (query != null && !query.trim().isEmpty()) {
+                loadChildFragment(SearchFragment.newInstance(query.trim()));
+            } else {
+                loadChildFragment(SearchFragment.newInstance());
+            }
+        } else if (intent.hasExtra(EXTRA_APP_FEATURE)) {
+            openAppFeature(intent.getStringExtra(EXTRA_APP_FEATURE));
+        } else if (intent.hasExtra(MainActivityStarter.EXTRA_EPISODE_ID)) {
             long episodeId = intent.getLongExtra(MainActivityStarter.EXTRA_EPISODE_ID, 0);
             if (episodeId <= 0) {
                 return;
@@ -831,31 +856,79 @@ public class MainActivity extends CastEnabledActivity implements NavigationToolb
                 if (feature == null) {
                     return;
                 }
-                switch (feature) {
-                    case "DOWNLOADS":
-                        loadFragment(CompletedDownloadsFragment.TAG, null);
-                        break;
-                    case "HISTORY":
-                        loadFragment(PlaybackHistoryFragment.TAG, null);
-                        break;
-                    case "EPISODES":
-                        loadFragment(AllEpisodesFragment.TAG, null);
-                        break;
-                    case "QUEUE":
-                        loadFragment(QueueFragment.TAG, null);
-                        break;
-                    case "SUBSCRIPTIONS":
-                        loadFragment(SubscriptionFragment.TAG, null);
-                        break;
-                    case "STATISTICS":
-                        loadFragment(StatisticsFragment.TAG, null);
-                        break;
-                    default:
-                        EventBus.getDefault().post(new MessageEvent(getString(R.string.app_action_not_found, feature)));
-                        return;
-                }
+                openAppFeature(feature);
                 break;
             default:
+                break;
+        }
+    }
+
+    private void handleMediaPlayFromSearch(Intent intent) {
+        String query = intent.getStringExtra(SearchManager.QUERY);
+        Bundle extras = intent.getExtras() != null ? new Bundle(intent.getExtras()) : null;
+        if (voiceSearchDisposable != null) {
+            voiceSearchDisposable.dispose();
+        }
+        voiceSearchDisposable = Maybe.fromCallable(
+                () -> MediaLibrarySessionCallback.findVoiceSearchMedia(query, extras))
+                .subscribeOn(Schedulers.io())
+                .observeOn(AndroidSchedulers.mainThread())
+                .subscribe(media -> {
+                    new PlaybackServiceStarter(MainActivity.this, media).start();
+                    if (findViewById(R.id.audioplayerFragment).getVisibility() == View.VISIBLE) {
+                        openPlayer();
+                    } else {
+                        openPlayerWhenVisible = true;
+                    }
+                }, error -> {
+                    Log.e(TAG, "Voice search failed", error);
+                    openVoiceSearchFallback(query, extras);
+                }, () -> openVoiceSearchFallback(query, extras));
+    }
+
+    private void openVoiceSearchFallback(@Nullable String query, @Nullable Bundle extras) {
+        String fallbackQuery = MediaLibrarySessionCallback.getBestFallbackSearchQuery(query, extras);
+        if (fallbackQuery != null && !fallbackQuery.isEmpty()) {
+            loadChildFragment(SearchFragment.newInstance(fallbackQuery));
+        } else {
+            loadFragment(DiscoveryFragment.TAG, null);
+        }
+    }
+
+    private void openAppFeature(@Nullable String feature) {
+        if (feature == null) {
+            return;
+        }
+        switch (feature.trim().toUpperCase(Locale.ROOT)) {
+            case "DOWNLOADS":
+                loadFragment(CompletedDownloadsFragment.TAG, null);
+                break;
+            case "HISTORY":
+                loadFragment(PlaybackHistoryFragment.TAG, null);
+                break;
+            case "EPISODES":
+                loadFragment(AllEpisodesFragment.TAG, null);
+                break;
+            case "QUEUE":
+                loadFragment(QueueFragment.TAG, null);
+                break;
+            case "SUBSCRIPTIONS":
+                loadFragment(SubscriptionFragment.TAG, null);
+                break;
+            case "FAVORITES":
+                loadFragment(FavoritesFragment.TAG, null);
+                break;
+            case "INBOX":
+                loadFragment(InboxFragment.TAG, null);
+                break;
+            case "STATISTICS":
+                loadFragment(StatisticsFragment.TAG, null);
+                break;
+            case "HOME":
+                loadFragment(HomeFragment.TAG, null);
+                break;
+            default:
+                EventBus.getDefault().post(new MessageEvent(getString(R.string.app_action_not_found, feature)));
                 break;
         }
     }

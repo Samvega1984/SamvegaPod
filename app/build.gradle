@@ -32,9 +32,11 @@ android {
         debug {
             applicationIdSuffix ".debug"
             resValue "string", "provider_authority", "com.samvegapod.app.debug.provider"
+            resValue "string", "app_package_id", "com.samvegapod.app.debug"
         }
         release {
             resValue "string", "provider_authority", "com.samvegapod.app.provider"
+            resValue "string", "app_package_id", "com.samvegapod.app"
             minifyEnabled true
             shrinkResources true
             signingConfig signingConfigs.releaseConfig

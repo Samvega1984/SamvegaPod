@@ -662,6 +662,114 @@ public class MediaLibrarySessionCallbackTest {
         assertTrue(missingMediaResult.mediaItems.isEmpty());
     }
 
+    @Test
+    @UnstableApi
+    public void onGetLibraryRootRoutesByLibraryParamsHintsAndAssistantPackage() throws Exception {
+        MediaLibraryService.LibraryParams offlineParams = new MediaLibraryService.LibraryParams.Builder()
+                .setOffline(true).build();
+        assertEquals(MediaLibrarySessionCallback.MEDIA_ID_DOWNLOADS,
+                callback.onGetLibraryRoot(librarySession, controllerInfo, offlineParams)
+                        .get(5, TimeUnit.SECONDS).value.mediaId);
+
+        MediaLibraryService.LibraryParams recentParams = new MediaLibraryService.LibraryParams.Builder()
+                .setRecent(true).build();
+        assertEquals(MediaLibrarySessionCallback.MEDIA_ID_CONTINUE_LISTENING,
+                callback.onGetLibraryRoot(librarySession, controllerInfo, recentParams)
+                        .get(5, TimeUnit.SECONDS).value.mediaId);
+
+        MediaLibraryService.LibraryParams suggestedParams = new MediaLibraryService.LibraryParams.Builder()
+                .setSuggested(true).build();
+        assertEquals(MediaLibrarySessionCallback.MEDIA_ID_HOME,
+                callback.onGetLibraryRoot(librarySession, controllerInfo, suggestedParams)
+                        .get(5, TimeUnit.SECONDS).value.mediaId);
+
+        MediaSession.ControllerInfo gsaController = mock(MediaSession.ControllerInfo.class);
+        when(gsaController.getPackageName()).thenReturn("com.google.android.googlequicksearchbox");
+        assertEquals(MediaLibrarySessionCallback.MEDIA_ID_CONTINUE_LISTENING,
+                callback.onGetLibraryRoot(librarySession, gsaController, null)
+                        .get(5, TimeUnit.SECONDS).value.mediaId);
+    }
+
+    @Test
+    public void expandedVoiceIntentPhrasesAndPlaylistExtras() {
+        assertEquals(MediaLibrarySessionCallback.VoiceIntent.RESUME,
+                MediaLibrarySessionCallback.resolveVoiceSearchIntent("play a podcast", null));
+        assertEquals(MediaLibrarySessionCallback.VoiceIntent.RESUME,
+                MediaLibrarySessionCallback.resolveVoiceSearchIntent("start a podcast", null));
+        assertEquals(MediaLibrarySessionCallback.VoiceIntent.RESUME,
+                MediaLibrarySessionCallback.resolveVoiceSearchIntent("play podcasts", null));
+        assertEquals(MediaLibrarySessionCallback.VoiceIntent.RESUME,
+                MediaLibrarySessionCallback.resolveVoiceSearchIntent("play SamvegaPod", null));
+        assertEquals(MediaLibrarySessionCallback.VoiceIntent.RESUME,
+                MediaLibrarySessionCallback.resolveVoiceSearchIntent("resume podcast", null));
+        assertEquals(MediaLibrarySessionCallback.VoiceIntent.RESUME,
+                MediaLibrarySessionCallback.resolveVoiceSearchIntent("play something", null));
+        assertEquals(MediaLibrarySessionCallback.VoiceIntent.QUEUE,
+                MediaLibrarySessionCallback.resolveVoiceSearchIntent("listen to my queue", null));
+        assertEquals(MediaLibrarySessionCallback.VoiceIntent.INBOX,
+                MediaLibrarySessionCallback.resolveVoiceSearchIntent("play latest episodes", null));
+
+        Bundle playlistExtras = new Bundle();
+        playlistExtras.putString(MediaStore.EXTRA_MEDIA_PLAYLIST, "My Favorites");
+        assertEquals(MediaLibrarySessionCallback.VoiceIntent.FAVORITES,
+                MediaLibrarySessionCallback.resolveVoiceSearchIntent("open playlist", playlistExtras));
+    }
+
+    @Test
+    public void naturalLanguageAndFuzzyPodcastMatchingAndFallbackCleanup() throws Exception {
+        Feed mindful = seedFeedWithEpisodes("Mindful Dharma", "md", 1, false);
+        Feed hardcore = seedFeedWithEpisodes("Dan Carlin's Hardcore History", "hh", 1, false);
+
+        FeedMedia naturalMatch = MediaLibrarySessionCallback.findVoiceSearchMedia(
+                "play the latest episode of Mindful Dharma on SamvegaPod", null);
+        assertNotNull(naturalMatch);
+        assertEquals(mindful.getItems().get(0).getMedia().getId(), naturalMatch.getId());
+
+        FeedMedia fuzzyMatch = MediaLibrarySessionCallback.findVoiceSearchMedia(
+                "Dan Carlins Hardcore History podcast", null);
+        assertNotNull(fuzzyMatch);
+        assertEquals(hardcore.getItems().get(0).getMedia().getId(), fuzzyMatch.getId());
+
+        Bundle albumExtras = new Bundle();
+        albumExtras.putString(MediaStore.EXTRA_MEDIA_FOCUS, MediaStore.Audio.Albums.ENTRY_CONTENT_TYPE);
+        albumExtras.putString(MediaStore.EXTRA_MEDIA_ALBUM, "Dan Carlins Hardcore History");
+        albumExtras.putString(MediaStore.EXTRA_MEDIA_ARTIST, "Someone Else");
+        FeedMedia structuredMatch = MediaLibrarySessionCallback.findVoiceSearchMedia(
+                "play something from Dan Carlin on SamvegaPod", albumExtras);
+        assertNotNull(structuredMatch);
+        assertEquals(hardcore.getItems().get(0).getMedia().getId(), structuredMatch.getId());
+
+        assertEquals("Mindful Dharma", MediaLibrarySessionCallback.getBestFallbackSearchQuery(
+                "play the latest episode of Mindful Dharma on SamvegaPod", null));
+
+        ImmutableList<MediaItem> browseFuzzy = callback.onGetSearchResult(
+                librarySession, controllerInfo, "Dan Carlins Hardcore History podcast", 0, 20, null)
+                .get(5, TimeUnit.SECONDS).value;
+        assertEquals(1, browseFuzzy.size());
+        assertEquals(MediaItemAdapter.MEDIA_ID_FEED_PREFIX + hardcore.getId(), browseFuzzy.get(0).mediaId);
+    }
+
+    @Test
+    public void onAddMediaItemsResolvesSearchQueryAndResumeFallsBackToQueue() throws Exception {
+        Feed feed = seedFeedWithEpisodes("Queue Fallback Show", "qf", 1, false);
+        FeedItem queued = feed.getItems().get(0);
+        DBWriter.addQueueItem(context, queued).get(5, TimeUnit.SECONDS);
+
+        FeedMedia resumed = MediaLibrarySessionCallback.findVoiceSearchMedia("start a podcast", null);
+        assertNotNull(resumed);
+        assertEquals(queued.getMedia().getId(), resumed.getId());
+
+        MediaItem searchItem = MediaItem.EMPTY.buildUpon()
+                .setRequestMetadata(new MediaItem.RequestMetadata.Builder()
+                        .setSearchQuery("Queue Fallback Show").build())
+                .build();
+        List<MediaItem> resolved = callback.onAddMediaItems(
+                session, controllerInfo, Collections.singletonList(searchItem))
+                .get(5, TimeUnit.SECONDS);
+        assertEquals(1, resolved.size());
+        assertEquals(String.valueOf(queued.getMedia().getId()), resolved.get(0).mediaId);
+    }
+
     private MediaItem findByTitle(List<MediaItem> items, String title) {
         for (MediaItem item : items) {
             if (item.mediaMetadata.title != null && title.equals(item.mediaMetadata.title.toString())) {
